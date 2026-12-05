@@ -102,12 +102,13 @@ tasks.register('vendorProbe', JavaExec) {
 // what lets "drive my real keyboard" use every backend instead of only the
 // Corsair fallback a plain java -cp launch gets. Compile the tools with javac
 // first (see tuning/README.md). -PtunerArgs passes options through, e.g.
-// -PtunerArgs=--probe. -Dtuner.openrgb.host / .port point OpenRGB elsewhere.
+// -PtunerArgs=--probe. -Dtuner.openrgb.host / .port point OpenRGB elsewhere,
+// and -Dtuner.mcVersion overrides the game version the tuner assumes.
 ['colorTuner': 'ColorTuner', 'patternStudio': 'PatternStudio'].each { taskName, toolClass ->
     tasks.register(taskName, JavaExec) {
         description = "Runs ${toolClass} with every lighting backend available."
         tuningTask(it, toolClass, 'tunerArgs')
-        ['tuner.openrgb.host', 'tuner.openrgb.port'].each { key ->
+        ['tuner.openrgb.host', 'tuner.openrgb.port', 'tuner.mcVersion'].each { key ->
             if (System.getProperty(key) != null) systemProperty key, System.getProperty(key)
         }
     }
