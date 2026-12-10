@@ -96,9 +96,15 @@ public final class ShimmerTwinklePattern implements Pattern {
      * the wash underneath means the board no longer depends on them to look
      * like anything. Sparse works as an aesthetic when there is something to
      * be sparse against; against pure black it just reads as off.
+     *
+     * <p>1400ms between glints, slowed from 900. At 900 the veins flickered
+     * more than they glowed, which is busier than the quietest biome in the
+     * game should be. The interval sets each glint's length as well as the
+     * gap after it, so slowing it stretches both and leaves about as many
+     * keys lit at once. The board slows down without going sparse.
      */
     public static ShimmerTwinklePattern sculkVeins() {
-        return new ShimmerTwinklePattern(0.11, 0.35, 0.55, 12, 900, 1.0);
+        return new ShimmerTwinklePattern(0.11, 0.35, 0.55, 12, 1400, 1.0);
     }
 
     /**

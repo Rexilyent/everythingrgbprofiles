@@ -275,6 +275,12 @@ public final class ClientEventHandlers {
     private static boolean lastWardenPresent = false;
     /** Entity ids of Wardens we have already flashed for, so one arrival is one flash. */
     private static final java.util.Set<Integer> wardenFlashed = new java.util.HashSet<>();
+    /** Wardens in range as of the last slow poll, for the per-tick signal check. */
+    private static List<Warden> trackedWardens = List.of();
+    /** Per Warden id, the tick its last sonic boom started, so each boom fires once. */
+    private static final java.util.Map<Integer, Integer> wardenBoomStartTick = new java.util.HashMap<>();
+    /** Last anger sent to the worker, in hundredths, so it's only enqueued on a change. */
+    private static int lastWardenAngerSent = -1;
     /** Client-side sculk activation detector; see SculkBlockWatcher. */
     private static final SculkBlockWatcher sculkWatcher = new SculkBlockWatcher();
     private static final SculkBlockWatcher.Listener SCULK_LISTENER = new SculkBlockWatcher.Listener() {
@@ -413,6 +419,10 @@ public final class ClientEventHandlers {
         // losing a second of that loses a third of it. Cheap when there is
         // nothing to find; see pollElderGuardian for the scan cadence.
         pollElderGuardian(player, effects, now);
+        // Every tick. A heartbeat or a tendril twitch is visible to the client
+        // for exactly one tick, and the sonic boom's charge is under two
+        // seconds. Costs nothing with no Warden in range: the list is empty.
+        pollWardenSignals(player, effects, now);
 
         pollSculkBlocks(player);
 
@@ -581,6 +591,9 @@ public final class ClientEventHandlers {
         EndRitualTracer.reset();
         lastWardenPresent = false;
         wardenFlashed.clear();
+        trackedWardens = List.of();
+        wardenBoomStartTick.clear();
+        lastWardenAngerSent = -1;
         sculkWatcher.reset();
         lastInPortal = false;
         sleeping = false;
@@ -2419,15 +2432,89 @@ public final class ClientEventHandlers {
         // flashes again rather than staying silent because of something that
         // happened an hour ago. Without this the set is also a slow memory
         // leak across a long session.
-        if (!wardenFlashed.isEmpty()) {
+        if (!wardenFlashed.isEmpty() || !wardenBoomStartTick.isEmpty()) {
             java.util.Set<Integer> live = new java.util.HashSet<>();
             for (Warden warden : nearby) live.add(warden.getId());
             wardenFlashed.retainAll(live);
+            wardenBoomStartTick.keySet().retainAll(live);
         }
+        trackedWardens = List.copyOf(nearby);
+        if (!present) lastWardenAngerSent = -1;
 
         if (present != lastWardenPresent) {
             lastWardenPresent = present;
             SdkWorkerThread.enqueue(() -> effects.wardenActive.setActive(present, now));
+        }
+    }
+
+    // ---------------------------------------------------------------
+    // The Warden itself, every tick: its heartbeat, its anger, its tendrils
+    // and its sonic boom. pollWarden above decides which Wardens are in range
+    // once a second. This only reads those few, so with no Warden around it
+    // is an empty-list check.
+    //
+    // Everything here is client-side vanilla state, no mixin needed:
+    //   - getHeartAnimation(0) is 1.0 on exactly the tick the heartbeat sound
+    //     plays, so the board thumps WITH the sound instead of on a clock of
+    //     its own. Vanilla sets the rate from the anger, 40 ticks calm down to
+    //     10 furious.
+    //   - getClientAngerLevel() is synced from the server once a second;
+    //     AngerLevel.ANGRY starts at 80, and that's the scale vanilla's own
+    //     heart rate uses.
+    //   - getTendrilAnimation(0) is 1.0 on the tick entity event 61 lands,
+    //     which is the Warden hearing a vibration.
+    //   - sonicBoomAnimationState starts on entity event 62, the start of the
+    //     34-tick charge. It is never stopped afterwards, so a new boom is
+    //     spotted by its start tick changing, not by isStarted().
+    //
+    // Only the nearest Warden's heart is drawn. Two hearts beating out of
+    // step on one board is noise. Tendrils and booms come from any of them,
+    // because each of those is a threat in its own right.
+    // ---------------------------------------------------------------
+    private static void pollWardenSignals(Player player, EffectRegistry effects, long now) {
+        if (trackedWardens.isEmpty() || !Feature.WARDEN_ENCOUNTER.isOn()) return;
+
+        Warden nearest = null;
+        double nearestDistSqr = Double.MAX_VALUE;
+        boolean tendrils = false;
+        long boomStartedAt = Long.MIN_VALUE;
+        for (Warden warden : trackedWardens) {
+            if (warden.isRemoved()) continue;
+            double d = warden.distanceToSqr(player);
+            if (d < nearestDistSqr) {
+                nearestDistSqr = d;
+                nearest = warden;
+            }
+            if (warden.getTendrilAnimation(0f) >= 0.999f) tendrils = true;
+
+            if (warden.sonicBoomAnimationState.isStarted()) {
+                long age = warden.sonicBoomAnimationState.getTimeInMillis(warden.tickCount);
+                int startTick = warden.tickCount - (int) (age / 50);
+                Integer previous = wardenBoomStartTick.put(warden.getId(), startTick);
+                // A boom seen for the first time only counts if it is fresh.
+                // Otherwise walking up to a Warden that boomed a minute ago
+                // would fire one, because the state never resets.
+                boolean isNew = previous == null ? age < 500 : previous != startTick;
+                if (isNew && age < 1000) boomStartedAt = Math.max(boomStartedAt, now - age);
+            }
+        }
+
+        if (nearest != null) {
+            if (nearest.getHeartAnimation(0f) >= 0.999f) {
+                SdkWorkerThread.enqueue(() -> effects.wardenActive.beat(now));
+            }
+            int anger = (int) Math.round(Math.max(0, Math.min(1, nearest.getClientAngerLevel() / 80.0)) * 100);
+            if (anger != lastWardenAngerSent) {
+                lastWardenAngerSent = anger;
+                SdkWorkerThread.enqueue(() -> effects.wardenActive.setAnger(anger / 100.0));
+            }
+        }
+        if (tendrils) {
+            SdkWorkerThread.enqueue(() -> effects.wardenActive.tendrils(now));
+        }
+        if (boomStartedAt != Long.MIN_VALUE) {
+            long startedAt = boomStartedAt;
+            SdkWorkerThread.enqueue(() -> effects.wardenActive.sonicBoom(startedAt));
         }
     }
 

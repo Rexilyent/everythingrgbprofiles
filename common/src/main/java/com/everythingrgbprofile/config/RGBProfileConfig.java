@@ -264,6 +264,8 @@ public final class RGBProfileConfig {
     public static final ConfigSpec.ConfigValue<String> WARDEN_PRESENCE_GLINT_COLOR;
     public static final ConfigSpec.IntValue WARDEN_ACTIVE_TWINKLE_COUNT;
     public static final ConfigSpec.IntValue WARDEN_ACTIVE_TWINKLE_INTERVAL_MILLIS;
+    public static final ConfigSpec.ConfigValue<String> WARDEN_HEART_COLOR;
+    public static final ConfigSpec.ConfigValue<String> WARDEN_SONIC_BOOM_COLOR;
 
     // [menuTheme]
     public static final ConfigSpec.BooleanValue MENU_THEME_ENABLED;
@@ -863,6 +865,16 @@ public final class RGBProfileConfig {
         WARDEN_ACTIVE_TWINKLE_INTERVAL_MILLIS = b.comment(
                         "How often those glints move to new keys. Lower is more agitated.")
                 .defineInRange("activeTwinkleIntervalMillis", 1100, 50, 5000);
+        WARDEN_HEART_COLOR = b.comment(
+                        "The Warden's heart glowing in the middle of the board, thumping on its real",
+                        "heartbeat, which speeds up as it gets angrier. Also the tendrils flickering along",
+                        "the top when it hears a vibration.")
+                .define("heartColor", "#14D2A8");
+        WARDEN_SONIC_BOOM_COLOR = b.comment(
+                        "The sonic boom: the charge gathering in the middle for 1.7 seconds, then the",
+                        "blast. A furious Warden's heart also drifts toward it. Keep it pale and bright.",
+                        "It's the flash that tells you to get out of the way.")
+                .define("sonicBoomColor", "#9CFFF0");
         b.pop();
 
         b.push("portalTransition");

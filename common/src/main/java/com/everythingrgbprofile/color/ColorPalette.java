@@ -117,6 +117,20 @@ public final class ColorPalette {
      * what that moment genuinely looks like in game.
      */
     public static final RGBColor WARDEN_EMERGENCE = RGBColor.fromHex("#2EE0C8");
+    /**
+     * The Warden's heart, glowing through its ribs on every beat, and the
+     * tendrils when they twitch. {@code warden_heart.png} is a deep soul
+     * teal. Pushed a little greener than the presence glints so that a beat
+     * reads as its own thing over them rather than as one large glint.
+     */
+    public static final RGBColor WARDEN_HEART = RGBColor.fromHex("#14D2A8");
+    /**
+     * The sonic boom: the charge gathering in its chest and the blast. Left
+     * pale on purpose, like the ice cave shatter. It is the most dangerous
+     * single moment the Warden has, and the brightest thing on the board has
+     * to read as a flash, not as more teal.
+     */
+    public static final RGBColor WARDEN_SONIC_BOOM = RGBColor.fromHex("#9CFFF0");
 
     // ---- Progression family ------------------------------------------
     public static final RGBColor LEVEL_UP_GOLD = RGBColor.fromHex("#FFD700");
