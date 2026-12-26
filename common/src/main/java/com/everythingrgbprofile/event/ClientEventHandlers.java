@@ -225,8 +225,8 @@ public final class ClientEventHandlers {
     private static boolean valkyrieQueenPresent = false;
     private static long valkyrieQueenLastSeenMillis = 0;
     private static boolean valkyrieQueenDefeatReported = false;
-    /** Latched once her walls are found, so the block scan stops until the next time she turns up. */
-    private static boolean valkyrieRoomFound = false;
+    /** Her arm-swing progress last tick, or -1 when she was not swinging. A new swing starts from nothing or goes back. */
+    private static float valkyrieQueenSwing = -1;
 
     private static boolean elderGuardianPresent = false;
     private static long elderGuardianLastSeenMillis = 0;
@@ -578,7 +578,7 @@ public final class ClientEventHandlers {
         valkyrieQueenPresent = false;
         valkyrieQueenLastSeenMillis = 0;
         valkyrieQueenDefeatReported = false;
-        valkyrieRoomFound = false;
+        valkyrieQueenSwing = -1;
         elderGuardianPresent = false;
         elderGuardianLastSeenMillis = 0;
         elderGuardianBeamFired = false;
@@ -1224,36 +1224,9 @@ public final class ClientEventHandlers {
     // The Aether's Sun Spirit.
     //
     // Same shape as the Slider's poll (modid gate, registry-id match, dying
-    // spirits kept so the death gets drawn) plus the two things its room is
-    // permanently full of.
-    //
-    // Crystals are entities, so they come along in the same tracked-entity
-    // walk as the spirit itself and cost nothing extra. Fire is blocks, so it
-    // has to be found by going and looking: every SUN_SPIRIT_FIRE_SCAN_TICKS,
-    // a box around the spirit gets checked for it.
+    // spirits kept so the death gets drawn), with its crystals picked up in
+    // the same tracked-entity walk.
     // ---------------------------------------------------------------
-
-    /**
-     * Ticks between fire scans. Vanilla fire burns for seconds at a time and
-     * the spirit only sets a new one every 35 ticks, so scanning twice a
-     * second misses nothing a human being could perceive.
-     */
-    private static final int SUN_SPIRIT_FIRE_SCAN_TICKS = 10;
-    /**
-     * How far around the spirit to look for fire. It flies up to 9 blocks out
-     * from the centre of a room 21 blocks across, which means a fire on the
-     * far wall can sit nearly 20 blocks away from wherever it currently is.
-     */
-    private static final int SUN_SPIRIT_FIRE_SCAN_RADIUS = 20;
-    /**
-     * How many layers get scanned, counting down from the spirit's own block.
-     * It sets fire at the first empty block with something solid underneath,
-     * looking at most three blocks below itself, so there is no point looking
-     * further than that.
-     */
-    private static final int SUN_SPIRIT_FIRE_SCAN_DEPTH = 4;
-    /** Cap on fires handed over at once. A room with more than this alight is, for drawing purposes, simply on fire. */
-    private static final int SUN_SPIRIT_MAX_FIRES = 96;
 
     private static void pollSunSpirit(Minecraft mc, Player player, EffectRegistry effects, long now) {
         if (!Feature.SUN_SPIRIT.isOn() || !ModCompatRegistry.isAetherLoaded()) return;
@@ -1278,7 +1251,6 @@ public final class ClientEventHandlers {
         }
 
         if (spirit != null) {
-            boolean firstSighting = !sunSpiritPresent;
             sunSpiritPresent = true;
             sunSpiritLastSeenMillis = now;
             if (spirit.isDeadOrDying()) {
@@ -1299,11 +1271,6 @@ public final class ClientEventHandlers {
                 effects.sunSpirit.setSpirit(x, z, px, pz, health, bossMusic, now);
                 effects.sunSpirit.setCrystals(crystals, now);
             });
-
-            if (firstSighting || tickCounter % SUN_SPIRIT_FIRE_SCAN_TICKS == 0) {
-                double[][] fires = scanFire(clientLevel, spirit.blockPosition());
-                SdkWorkerThread.enqueue(() -> effects.sunSpirit.setFires(fires[0], fires[1]));
-            }
             return;
         }
 
@@ -1314,57 +1281,13 @@ public final class ClientEventHandlers {
         SdkWorkerThread.enqueue(() -> effects.sunSpirit.setGone(now));
     }
 
-    /** Fire blocks near the spirit, returned as {xs, zs} of their block centres. */
-    private static double[][] scanFire(ClientLevel level, BlockPos centre) {
-        double[] xs = new double[SUN_SPIRIT_MAX_FIRES];
-        double[] zs = new double[SUN_SPIRIT_MAX_FIRES];
-        int n = 0;
-        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        int r = SUN_SPIRIT_FIRE_SCAN_RADIUS;
-        scan:
-        for (int dy = 0; dy < SUN_SPIRIT_FIRE_SCAN_DEPTH; dy++) {
-            for (int dx = -r; dx <= r; dx++) {
-                for (int dz = -r; dz <= r; dz++) {
-                    pos.set(centre.getX() + dx, centre.getY() - dy, centre.getZ() + dz);
-                    if (!level.getBlockState(pos).is(net.minecraft.world.level.block.Blocks.FIRE)) continue;
-                    xs[n] = pos.getX() + 0.5;
-                    zs[n] = pos.getZ() + 0.5;
-                    if (++n == SUN_SPIRIT_MAX_FIRES) break scan;
-                }
-            }
-        }
-        return new double[][]{java.util.Arrays.copyOf(xs, n), java.util.Arrays.copyOf(zs, n)};
-    }
-
     // ---------------------------------------------------------------
     // The Aether's Valkyrie Queen.
     //
     // The Sun Spirit's poll again — modid gate, registry-id match, a dying
     // Queen kept for the defeat, her projectiles picked up in the same walk —
-    // plus lightning bolts, which are vanilla entities, and her room's walls,
-    // which are looked for rather than assumed. See ValkyrieQueenEffect for
-    // why the room cannot be guessed from where she stands.
+    // plus lightning bolts, which are vanilla entities, and her sword arm.
     // ---------------------------------------------------------------
-
-    /** Ticks between attempts to find her walls, until they are found. */
-    private static final int VALKYRIE_ROOM_SCAN_TICKS = 20;
-    /** Furthest a wall is looked for. Her room is 24 blocks at its longest. */
-    private static final int VALKYRIE_ROOM_SCAN_REACH = 30;
-    /**
-     * Where the rays start, sideways from her and upward from her feet. Many
-     * rays rather than one, because the room is not an empty box: her throne
-     * is built from the same stone as the walls, and before the fight the
-     * doorway is open. A handful of rays hit the throne or leave through the
-     * door; the rest agree on the wall, and the wall is the distance most of
-     * them agree on. The highest row clears the throne's back.
-     */
-    private static final int[] VALKYRIE_SCAN_SIDEWAYS = {-4, -2, 0, 2, 4};
-    private static final int[] VALKYRIE_SCAN_UP = {0, 2, 6};
-    /** Fewest rays that must agree on a wall. */
-    private static final int VALKYRIE_SCAN_MIN_VOTES = 4;
-    /** The Silver Dungeon boss room's floor, inside its walls, which can face either way. */
-    private static final int VALKYRIE_ROOM_SHORT = 20;
-    private static final int VALKYRIE_ROOM_LONG = 24;
 
     private static void pollValkyrieQueen(Minecraft mc, Player player, EffectRegistry effects, long now) {
         if (!Feature.VALKYRIE_QUEEN.isOn() || !ModCompatRegistry.isAetherLoaded()) return;
@@ -1393,10 +1316,8 @@ public final class ClientEventHandlers {
         }
 
         if (queen != null) {
-            boolean firstSighting = !valkyrieQueenPresent;
             valkyrieQueenPresent = true;
             valkyrieQueenLastSeenMillis = now;
-            if (firstSighting) valkyrieRoomFound = false;
             if (queen.isDeadOrDying()) {
                 if (!valkyrieQueenDefeatReported) {
                     valkyrieQueenDefeatReported = true;
@@ -1408,19 +1329,17 @@ public final class ClientEventHandlers {
             double x = queen.getX();
             double y = queen.getY();
             double z = queen.getZ();
-            double px = player.getX();
-            double pz = player.getZ();
             double health = queen.getHealth() / Math.max(1.0f, queen.getMaxHealth());
             boolean bossMusic = mc.gui.hud.getBossOverlay().shouldPlayMusic();
-            // The room goes in the same job, after the sighting, so the first
-            // crystals and bolts are measured against the real walls.
-            double[] room = !valkyrieRoomFound
-                    && (firstSighting || tickCounter % VALKYRIE_ROOM_SCAN_TICKS == 0)
-                    ? scanValkyrieRoom(clientLevel, queen.blockPosition()) : null;
-            if (room != null) valkyrieRoomFound = true;
+            // Vanilla's swing animation, which the server announces whenever a
+            // mob attacks. A second swing can start before the first is done,
+            // which shows as the progress going backwards.
+            float swing = queen.isSwinging() ? queen.getSwingAnimation(1.0f) : -1;
+            boolean swung = swing >= 0 && (valkyrieQueenSwing < 0 || swing < valkyrieQueenSwing);
+            valkyrieQueenSwing = swing;
             SdkWorkerThread.enqueue(() -> {
-                effects.valkyrieQueen.setQueen(x, y, z, px, pz, health, bossMusic, now);
-                if (room != null) effects.valkyrieQueen.setRoom(room[0], room[1], room[2], room[3]);
+                effects.valkyrieQueen.setQueen(x, y, z, health, bossMusic, now);
+                if (swung) effects.valkyrieQueen.swung(now);
                 effects.valkyrieQueen.setCrystals(crystals, now);
                 effects.valkyrieQueen.setBolts(bolts, now);
             });
@@ -1431,65 +1350,8 @@ public final class ClientEventHandlers {
         if (now - valkyrieQueenLastSeenMillis < RGBProfileConfig.VALKYRIE_QUEEN_GRACE_MILLIS.get()) return;
         valkyrieQueenPresent = false;
         valkyrieQueenDefeatReported = false;
-        valkyrieRoomFound = false;
+        valkyrieQueenSwing = -1;
         SdkWorkerThread.enqueue(() -> effects.valkyrieQueen.setGone(now));
-    }
-
-    /**
-     * The inside of the room she is standing in, as {minX, minZ, maxX, maxZ}
-     * at the faces of its walls, or null when the walls found do not measure
-     * as her room — she is mid-air above the scan, or not in a dungeon.
-     */
-    private static double[] scanValkyrieRoom(ClientLevel level, BlockPos feet) {
-        int west = valkyrieWallDistance(level, feet, -1, 0);
-        int east = valkyrieWallDistance(level, feet, 1, 0);
-        int north = valkyrieWallDistance(level, feet, 0, -1);
-        int south = valkyrieWallDistance(level, feet, 0, 1);
-        if (west < 0 || east < 0 || north < 0 || south < 0) return null;
-        // A wall d blocks away leaves d - 1 blocks of floor on that side.
-        int spanX = west + east - 1;
-        int spanZ = north + south - 1;
-        boolean fits = (spanX == VALKYRIE_ROOM_SHORT && spanZ == VALKYRIE_ROOM_LONG)
-                || (spanX == VALKYRIE_ROOM_LONG && spanZ == VALKYRIE_ROOM_SHORT);
-        if (!fits) return null;
-        return new double[]{
-                feet.getX() - west + 1, feet.getZ() - north + 1,
-                feet.getX() + east, feet.getZ() + south};
-    }
-
-    /** Blocks from her feet to the wall in one direction, by the most rays agreeing, or -1. */
-    private static int valkyrieWallDistance(ClientLevel level, BlockPos feet, int stepX, int stepZ) {
-        int[] votes = new int[VALKYRIE_ROOM_SCAN_REACH + 1];
-        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        for (int up : VALKYRIE_SCAN_UP) {
-            for (int side : VALKYRIE_SCAN_SIDEWAYS) {
-                // Sideways is across the direction of travel.
-                int startX = feet.getX() + side * stepZ;
-                int startZ = feet.getZ() + side * stepX;
-                pos.set(startX, feet.getY() + up, startZ);
-                // A ray that starts inside stone is above the ceiling or
-                // inside the throne, and has nothing to say about the walls.
-                if (isValkyrieWall(level, pos)) continue;
-                for (int d = 1; d <= VALKYRIE_ROOM_SCAN_REACH; d++) {
-                    pos.set(startX + stepX * d, feet.getY() + up, startZ + stepZ * d);
-                    if (isValkyrieWall(level, pos)) {
-                        votes[d]++;
-                        break;
-                    }
-                }
-            }
-        }
-        int best = -1;
-        for (int d = 1; d <= VALKYRIE_ROOM_SCAN_REACH; d++) {
-            if (votes[d] >= VALKYRIE_SCAN_MIN_VOTES && (best < 0 || votes[d] > votes[best])) best = d;
-        }
-        return best;
-    }
-
-    private static boolean isValkyrieWall(ClientLevel level, BlockPos pos) {
-        Identifier loc = BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock());
-        return AetherCompat.NAMESPACE.equals(loc.getNamespace())
-                && loc.getPath().endsWith(AetherCompat.ANGELIC_STONE_SUFFIX);
     }
 
     /**

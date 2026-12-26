@@ -446,7 +446,7 @@ final class BossThemes {
      * The freeze cycle, off the clock: flying, then frozen for the real 175
      * ticks, then flying again. Real freezes come when someone lands an ice
      * crystal, not on a timer, but the length of one is the thing the
-     * countdown ring shows, so the script holds it exactly.
+     * melting ice shows, so the script holds it exactly.
      */
     private static final long SUN_CYCLE_MILLIS = 20000;
     private static final long SUN_FREEZE_MILLIS = 8750;
@@ -473,16 +473,6 @@ final class BossThemes {
     /** Crystals bounce off the walls; this is where, in blocks from the middle. */
     private static final double SUN_WALL_BLOCKS = 10.0;
     /**
-     * A fire under the spirit every 35 ticks, and how long the script lets
-     * each burn. Real fire goes out at vanilla's random rate; six seconds is
-     * representative, not measured.
-     */
-    private static final long SUN_FIRE_INTERVAL_MILLIS = 1750;
-    private static final long SUN_FIRE_LIFE_MILLIS = 6000;
-    /** The room's four eternal fires, in blocks from the middle. */
-    private static final double SUN_CORNER_FIRE_BLOCKS = 7.0;
-
-    /**
      * The Valkyrie Queen's script, as fractions of the encounter: waiting on
      * her throne, then the fight, then her defeat.
      */
@@ -491,6 +481,8 @@ final class BossThemes {
     /** Health in whole hits, few of them, for the same reason as {@link #SLIDER_HITS}. */
     private static final int QUEEN_HITS = 10;
     private static final long QUEEN_DEFEAT_REPLAY_MILLIS = 4000;
+    /** A sword swing this often. In game it depends on whether you are in reach. */
+    private static final long QUEEN_SWORD_MILLIS = 2300;
     /**
      * Half the room's floor on each axis. The script's room runs 24 blocks
      * east-west and 20 north-south, with the throne against the north wall.
@@ -692,10 +684,10 @@ final class BossThemes {
                 },
                 BossThemes::driveSunSpirit,
                 progress -> {
-                    if (progress < SUN_ASLEEP_END) return "sun spirit - asleep in the middle of its room";
+                    if (progress < SUN_ASLEEP_END) return "sun spirit - asleep, under the horizon";
                     if (progress < SUN_FIGHT_END) {
                         return String.format("sun spirit - health %.0f%%; frozen %.2fs of every %.0fs "
-                                        + "(the ring counts it down)", sunHealth(progress) * 100,
+                                        + "(the ice counts it down)", sunHealth(progress) * 100,
                                 SUN_FREEZE_MILLIS / 1000.0, SUN_CYCLE_MILLIS / 1000.0);
                     }
                     return "sun spirit - destroyed, and the eternal day ending";
@@ -990,7 +982,7 @@ final class BossThemes {
     }
 
     /**
-     * Asleep, then flying, throwing crystals and setting fires with a freeze
+     * Asleep, then flying and throwing crystals with a freeze
      * in every cycle, then the sunset.
      *
      * <p>Like the Slider's, every position is a pure function of the clock, so
@@ -1016,14 +1008,12 @@ final class BossThemes {
         if (progress < SUN_ASLEEP_END) {
             s.setSpirit(0, 0, playerX, playerZ, 1.0, false, elapsedMillis);
             s.setCrystals(List.of(), elapsedMillis);
-            sunFires(s, elapsedMillis, false, flight);
             return;
         }
         double[] at = sunAt(elapsedMillis, flight);
         if (progress < SUN_FIGHT_END) {
             s.setSpirit(at[0], at[1], playerX, playerZ, sunHealth(progress), true, elapsedMillis);
             s.setCrystals(sunCrystals(elapsedMillis, flight), elapsedMillis);
-            sunFires(s, elapsedMillis, true, flight);
             return;
         }
         int beat = (int) Math.floorDiv(elapsedMillis, SUN_SUNSET_REPLAY_MILLIS);
@@ -1117,32 +1107,6 @@ final class BossThemes {
         return q < 2 * SUN_WALL_BLOCKS ? q - SUN_WALL_BLOCKS : 3 * SUN_WALL_BLOCKS - q;
     }
 
-    /** The four corner fires always, and while it flies, the trail it has set and not yet burned out. */
-    private static void sunFires(SunSpiritEffect s, long elapsedMillis, boolean trail, SunFlight flight) {
-        List<double[]> fires = new ArrayList<>();
-        double c = SUN_CORNER_FIRE_BLOCKS;
-        fires.add(new double[]{-c, -c});
-        fires.add(new double[]{c, -c});
-        fires.add(new double[]{-c, c});
-        fires.add(new double[]{c, c});
-        if (trail) {
-            long first = Math.floorDiv(elapsedMillis - SUN_FIRE_LIFE_MILLIS, SUN_FIRE_INTERVAL_MILLIS) + 1;
-            long last = Math.floorDiv(elapsedMillis, SUN_FIRE_INTERVAL_MILLIS);
-            for (long j = first; j <= last; j++) {
-                double[] at = sunAt(j * SUN_FIRE_INTERVAL_MILLIS, flight);
-                // Snapped to the middle of a block, as real fire is.
-                fires.add(new double[]{Math.floor(at[0]) + 0.5, Math.floor(at[1]) + 0.5});
-            }
-        }
-        double[] xs = new double[fires.size()];
-        double[] zs = new double[fires.size()];
-        for (int i = 0; i < fires.size(); i++) {
-            xs[i] = fires.get(i)[0];
-            zs[i] = fires.get(i)[1];
-        }
-        s.setFires(xs, zs);
-    }
-
     private static double queenHealth(double progress) {
         double through = (progress - QUEEN_WAITING_END) / (QUEEN_FIGHT_END - QUEEN_WAITING_END);
         return 1 - Math.floor(Math.max(0, Math.min(1, through)) * QUEEN_HITS) / QUEEN_HITS;
@@ -1157,25 +1121,29 @@ final class BossThemes {
      * clock, and the effect finds the teleports, the lunges, the struck
      * crystals and the strikes on its own from what it is fed, exactly as it
      * does in game. Nothing here calls a teleport or a strike: they are
-     * positions that jump and bolts that appear.
+     * positions that jump and bolts that appear. Only the sword is called
+     * outright, because in game that comes from her arm and not her position.
      */
     private static void driveValkyrieQueen(EffectController controller, Memo memo,
                                            double progress, long elapsedMillis) {
         ValkyrieQueenEffect q = (ValkyrieQueenEffect) controller;
         q.setColors(memo.colors.get(0), memo.colors.get(1), memo.colors.get(2));
-        double[] you = queenPlayerAt(elapsedMillis);
 
         if (progress < QUEEN_WAITING_END) {
-            q.setQueen(0, QUEEN_THRONE_Y, QUEEN_THRONE_Z, you[0], you[1], 1.0, false, elapsedMillis);
-            queenRoom(q);
+            q.setQueen(0, QUEEN_THRONE_Y, QUEEN_THRONE_Z, 1.0, false, elapsedMillis);
             q.setCrystals(List.of(), elapsedMillis);
             q.setBolts(List.of(), elapsedMillis);
             return;
         }
         double[] at = queenAt(elapsedMillis);
         if (progress < QUEEN_FIGHT_END) {
-            q.setQueen(at[0], at[1], at[2], you[0], you[1], queenHealth(progress), true, elapsedMillis);
-            queenRoom(q);
+            q.setQueen(at[0], at[1], at[2], queenHealth(progress), true, elapsedMillis);
+            // Negative, so it can never match a defeat's beat and swallow it.
+            int swing = -2 - (int) Math.floorDiv(elapsedMillis, QUEEN_SWORD_MILLIS);
+            if (swing != memo.count) {
+                memo.count = swing;
+                q.swung(elapsedMillis);
+            }
             List<ValkyrieQueenEffect.Crystal> crystals = new ArrayList<>();
             List<ValkyrieQueenEffect.Bolt> bolts = new ArrayList<>();
             queenCrystals(elapsedMillis, crystals, bolts);
@@ -1188,15 +1156,9 @@ final class BossThemes {
             memo.count = beat;
             // Alive for one call and then defeated, which brings her back so
             // she can fall again.
-            q.setQueen(at[0], at[1], at[2], you[0], you[1], 1.0 / QUEEN_HITS, true, elapsedMillis);
-            queenRoom(q);
+            q.setQueen(at[0], at[1], at[2], 1.0 / QUEEN_HITS, true, elapsedMillis);
             q.setDefeated(elapsedMillis);
         }
-    }
-
-    /** The room, as the event layer hands it over once the walls are found: the faces of the walls. */
-    private static void queenRoom(ValkyrieQueenEffect q) {
-        q.setRoom(-QUEEN_ROOM_HALF_X, -QUEEN_ROOM_HALF_Z, QUEEN_ROOM_HALF_X, QUEEN_ROOM_HALF_Z);
     }
 
     /** You, wandering the room. */

@@ -269,26 +269,24 @@ What progress walks through, per boss:
 - **ender dragon**: the respawn ritual, then the fight cycling its five poses,
   then the death.
 - **slider**: asleep in the middle of its room, then woken and sliding round a
-  fixed route while a marker for you wanders about. Some moves end on a wall
+  fixed route. Some moves end on a wall
   and some stop short, because only the first kind lights the wall. Health
-  comes off in eight whole hits, the runes go critical at a quarter, and at the
+  comes off in eight whole hits, each opening the cracks further, the rune goes critical at a quarter, and at the
   end the cube breaks apart (a parked slider replays that).
-- **sun spirit**: asleep, then flying a circle at its real speed, throwing a
-  crystal every 2.5 seconds (every fifth one ice) that bounce off the walls,
-  leaving fire behind it and keeping the room's four corner fires lit. Once
-  every 20 seconds it freezes for the real 8.75, long enough to watch the
-  countdown ring run out. Then the sunset. Two things it doesn't do: knock an
-  ice crystal back, so the streak never shows, and burn fires out at vanilla's
-  random rate (each lasts six seconds here).
-- **valkyrie queen**: waiting on a throne against the north wall of a 24 by 20
-  room, then hunting a marker for you. She teleports to seven blocks from you
-  every nine seconds and closes in, jumping and lunging, and throws a thunder
-  crystal every twelve that homes by the crystal's own rule and becomes a bolt
-  when it runs out. Every other crystal gets hit when it drifts into reach,
-  which knocks it away and brings its bolt forward. Teleports and crystals come
-  round about twice as often as in game so you actually get to see them. Her
-  silver sits high on `white` on purpose, because she's silver; judge it
-  against the white of a hit landing rather than against zero.
+- **sun spirit**: asleep under the horizon, then up. It throws a crystal every
+  2.5 seconds, every fifth one ice, and the ice ones flash as they drift past a
+  wandering stand-in for you. Once every 20 seconds it freezes for the real
+  8.75, long enough to watch the ice melt all the way in. Then the sunset. The
+  one thing it doesn't do is knock an ice crystal back, so that streak never
+  shows.
+- **valkyrie queen**: waiting with her wings folded, then the fight. She
+  teleports every nine seconds, jumps and lunges in between, swings her sword
+  every 2.3, and throws a thunder crystal every twelve that becomes a bolt when
+  it runs out. Every other crystal gets hit when it drifts into reach, which
+  brings its bolt forward. Teleports and crystals come round about twice as
+  often as in game so you actually get to see them. Her silver sits high on
+  `white` on purpose, because she's silver; judge it against the white of a hit
+  landing rather than against zero.
 - **warden emergence** is a one-shot envelope, so progress scrubs through it
   like a transport control.
 

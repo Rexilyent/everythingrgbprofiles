@@ -211,42 +211,28 @@ public final class ColorPalette {
     public static final RGBColor SLIDER_RUNE = RGBColor.fromHex("#3A86FF");
     /** The same runes below a quarter health, where the texture turns red-orange. */
     public static final RGBColor SLIDER_CRITICAL = RGBColor.fromHex("#FF3308");
-    /**
-     * The marker for where you are standing in the room. Gold, purely because
-     * nothing else on the board is: it has to read as a different KIND of
-     * thing from the stone and the runes at a glance, given that it represents
-     * the thing the cube is actively hunting.
-     */
-    public static final RGBColor SLIDER_PLAYER = RGBColor.fromHex("#FFC24A");
-
     /** The Sun Spirit's molten body, between the two oranges its texture is mostly made of. */
     public static final RGBColor SUN_SPIRIT_SUN = RGBColor.fromHex("#FFA012");
     /**
-     * The hotter, redder orange of its texture's darker flecks: the corona's
-     * tips, fire on the floor, the fire crystals, and the glow of the room.
+     * The hotter, redder orange of its texture's darker flecks: its rays,
+     * the fire along the ground, and the fire crystals.
      */
     public static final RGBColor SUN_SPIRIT_FLAME = RGBColor.fromHex("#E0460F");
     /** Frozen, and the ice crystals that freeze it. Its frozen texture's deeper blue. */
     public static final RGBColor SUN_SPIRIT_ICE = RGBColor.fromHex("#3FB4F0");
-    /**
-     * Where you are. Deliberately not the Slider's gold, which would vanish
-     * completely into a room that is already gold and orange in every
-     * direction. Green is the one hue nothing else in this fight touches.
-     */
-    public static final RGBColor SUN_SPIRIT_PLAYER = RGBColor.fromHex("#6DFF8A");
     /** What its death drains the board to: the Aether's eternal day finally ending. */
     public static final RGBColor SUN_SPIRIT_DUSK = RGBColor.fromHex("#1E2E78");
 
     /**
-     * The Valkyrie Queen's wings and armour. Her texture is a blue-tinted
+     * The Valkyrie Queen's wings and sword. Her texture is a blue-tinted
      * white, and this keeps the tint plus some of the pallor, so she reads as
      * silver on the keys instead of as the pure white that means a hit just
      * landed.
      */
     public static final RGBColor VALKYRIE_QUEEN_SILVER = RGBColor.fromHex("#B8C4FF");
     /**
-     * Her room's light — the Silver Dungeon is lit by ambrosium torches and
-     * glowstone — and the room opening when she is beaten.
+     * Her armour, hair and halo, and the light that opens out from her when she
+     * is beaten.
      */
     public static final RGBColor VALKYRIE_QUEEN_GOLD = RGBColor.fromHex("#FFB12E");
     /**
@@ -255,8 +241,6 @@ public final class ColorPalette {
      * it cannot possibly be mistaken for her silver.
      */
     public static final RGBColor VALKYRIE_QUEEN_LIGHTNING = RGBColor.fromHex("#1FD8FF");
-    /** Where you are. The same green as in the Sun Spirit's room, and for the same reason: nothing else here is green. */
-    public static final RGBColor VALKYRIE_QUEEN_PLAYER = RGBColor.fromHex("#6DFF8A");
 
     // --- The End -------------------------------------------------------
     /** The void between the islands: the resting colour of the whole sequence. */
