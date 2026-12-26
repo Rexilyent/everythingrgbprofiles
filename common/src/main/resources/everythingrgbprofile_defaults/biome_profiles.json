@@ -68,7 +68,7 @@
   "minecraft:ice_caves": { "color": "#2289FA", "accentColor": "#7CC8FF", "pattern": "ice-cave", "preset": "ice-caves" },
 
   "minecraft:nether_wastes": { "color": "#8A1C10", "accentColor": "#FF8A10", "pattern": "nether-wastes" },
-  "minecraft:crimson_forest": { "color": "#100104", "accentColor": "#FF8717", "pattern": "nether-fungus", "preset": "crimson-forest" },
+  "minecraft:crimson_forest": { "color": "#D60E37", "accentColor": "#FF8717", "pattern": "nether-fungus", "preset": "crimson-forest" },
   "minecraft:warped_forest": { "color": "#010B0A", "accentColor": "#FF9430", "pattern": "nether-fungus", "preset": "warped-forest" },
   "minecraft:soul_sand_valley": { "color": "#020606", "accentColor": "#00EDFF", "pattern": "soul-haze" },
   "minecraft:basalt_deltas": { "color": "#5A5078", "accentColor": "#FF5A10", "pattern": "basalt-deltas" },
