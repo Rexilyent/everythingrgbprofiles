@@ -10,6 +10,7 @@ import com.everythingrgbprofile.pattern.patterns.DripstonePattern;
 import com.everythingrgbprofile.pattern.patterns.EndAuroraPattern;
 import com.everythingrgbprofile.pattern.patterns.GlowMotePattern;
 import com.everythingrgbprofile.pattern.patterns.GrasslandPattern;
+import com.everythingrgbprofile.pattern.patterns.HivePattern;
 import com.everythingrgbprofile.pattern.patterns.IceFloePattern;
 import com.everythingrgbprofile.pattern.patterns.NetherFungusPattern;
 import com.everythingrgbprofile.pattern.patterns.NetherWastesPattern;
@@ -169,6 +170,9 @@ public final class PatternFactory {
             case "savanna" -> preset != null && preset.equalsIgnoreCase("savanna-plateau")
                     ? SavannaPattern.savannaPlateau()
                     : SavannaPattern.savanna();
+            // The Bumblezone. One preset per biome, and each a different scene:
+            // they share a hive, not a look.
+            case "hive" -> hivePreset(preset);
             default -> {
                 Pattern hidden = hiddenPattern(patternName);
                 yield hidden != null ? hidden : new ShimmerPattern(); // animated fallback, never solid — see class doc
@@ -347,6 +351,22 @@ public final class PatternFactory {
             case "eroded-badlands" -> StrataPattern.erodedBadlands();
             case "wooded-badlands" -> StrataPattern.woodedBadlands();
             default -> StrataPattern.badlands();
+        };
+    }
+
+    /** Hive presets, named after their biomes. Anything unrecognised gets the hive wall. */
+    private static Pattern hivePreset(String preset) {
+        if (preset == null) return HivePattern.hiveWall();
+        return switch (preset.toLowerCase(java.util.Locale.ROOT)) {
+            case "hive-pillar" -> HivePattern.hivePillar();
+            case "pollinated-fields" -> HivePattern.pollinatedFields();
+            case "pollinated-pillar" -> HivePattern.pollinatedPillar();
+            case "sugar-water-floor" -> HivePattern.sugarWaterFloor();
+            case "floral-meadow" -> HivePattern.floralMeadow();
+            case "crystal-canyon" -> HivePattern.crystalCanyon();
+            case "howling-constructs" -> HivePattern.howlingConstructs();
+            case "bumbling-beepartments" -> HivePattern.bumblingBeepartments();
+            default -> HivePattern.hiveWall();
         };
     }
 
