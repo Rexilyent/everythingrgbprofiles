@@ -21,25 +21,64 @@ if (localPropsFile.exists()) {
     localPropsFile.withInputStream { localProps.load(it) }
 }
 
+// The tags on the commit being built (made by scripts/tag.sh), for this
+// mod_version. Empty without git or outside a checkout.
+def headTags = []
+try {
+    headTags = providers.exec {
+        commandLine 'git', 'tag', '--points-at', 'HEAD'
+        ignoreExitValue = true
+    }.standardOutput.asText.get().readLines()*.trim()
+} catch (ignored) {
+}
+def quotedVersion = java.util.regex.Pattern.quote(mod_version)
+// Experimental tags are spelled -experimental.<n> (scripts/tag.sh) or -exp.<n>
+// (the older v0.1.2 tags); each maps to [spelling, n].
+def experimentalTags = headTags.collect { it =~ /^v${quotedVersion}-(experimental|exp)\.(\d+)-mc.+$/ }
+        .findAll { it.matches() }.collect { [it.group(1), it.group(2) as int] }
+def experimentalTagNumbers = experimentalTags.collect { it[1] }
+def releaseTagged = headTags.any { it ==~ /^v${quotedVersion}-mc.+$/ }
+
 // Release or development build. Features still in development are compiled
 // in but hard off unless this is true; see config/Feature.java for the list.
-// Off unless asked for, so a build from a clean checkout is always a release:
-//   -Pexperimental_features=true          for one build
-//   experimental_features=true            in local.properties, for every build
-// A development build carries "-experimental" in its version, which lands in
-// the jar's file name and the in-game mod list, so it cannot pass for a release.
-def experimentalFeatures = (project.findProperty('experimental_features')
-        ?: localProps.getProperty('experimental_features', 'false')).toString().trim().toBoolean()
+//   -Pexperimental_features=true|false    for one build
+//   experimental_features=true|false      in local.properties, for every build
+//   -Pexperimental_build=<n>              experimental, numbered: ...-exp.<n>.jar
+// With none of these set, it follows the commit's tags: a commit with an
+// experimental tag builds experimental, anything else (untagged, or also
+// tagged as a release) builds a release. So a clean checkout of a branch is a
+// release, and a checkout of an experimental tag is that experimental build.
+// A development build carries "-experimental" (or "-exp.<n>") in its version,
+// which lands in the jar's file name and the in-game mod list, so it cannot
+// pass for a release.
+def experimentalBuild = project.findProperty('experimental_build')?.toString()?.trim()
+def experimentalSetting = project.findProperty('experimental_features') ?: localProps.getProperty('experimental_features')
+def experimentalFeatures = experimentalSetting != null
+        ? experimentalSetting.toString().trim().toBoolean()
+        : (experimentalBuild || (experimentalTagNumbers && !releaseTagged)) as boolean
 
 // Handed to the subprojects, which read both from here instead of each
 // parsing local.properties for themselves and drifting apart about it.
 ext.localProps = localProps
 ext.experimentalFeatures = experimentalFeatures
 
+// Which experimental build this is. -Pexperimental_build=<n> gives ...-exp.<n>.
+// Otherwise it comes from an experimental tag on the commit, in the tag's own
+// spelling: tag v0.1.2-exp.1-mc1.21.1 builds ...-0.1.2-exp.1.jar, tag
+// v0.1.3-experimental.2-mc1.21.1 builds ...-0.1.3-experimental.2.jar. An
+// experimental build with neither has no number and stays plain "-experimental".
+def experimentalWord = 'exp'
+if (!experimentalBuild && experimentalTags) {
+    def newest = experimentalTags.max { it[1] }
+    experimentalWord = newest[0]
+    experimentalBuild = newest[1].toString()
+}
+def experimentalSuffix = experimentalBuild ? "-${experimentalWord}.${experimentalBuild}" : '-experimental'
+
 subprojects {
     apply plugin: 'java-library'
 
-    version = experimentalFeatures ? "${mod_version}-experimental" : mod_version
+    version = experimentalFeatures ? "${mod_version}${experimentalSuffix}" : mod_version
     group = mod_group_id
 
     repositories {

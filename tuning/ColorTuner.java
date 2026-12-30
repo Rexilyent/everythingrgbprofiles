@@ -113,7 +113,9 @@ import java.util.TreeMap;
  * <h2>The effect entries</h2>
  * Entries prefixed {@code [effect]} are the rest of the effects with colours in
  * the TOML config — burning, drowning, rain, the moon, the death blood, the
- * Warden's presence and the vanilla menu. They are the same kind of thing as a
+ * Warden's presence and so on. Entries prefixed {@code [menu]} are the
+ * title-screen themes, one per {@code menuTheme.style}, run the same way but
+ * listed under their own category. They are the same kind of thing as a
  * boss layer, an effect controller that has to be told the game's state, so
  * they run through the same theme machinery and every boss control applies to
  * them. The overlays among them are drawn over the last biome selected, as
@@ -254,6 +256,15 @@ public class ColorTuner {
     static final String EFFECT_PREFIX = "[effect] ";
 
     /**
+     * Prefix marking a title-screen theme, one per {@code menuTheme.style}
+     * value: {@code [menu] autumn} is {@code style = "autumn"}. Same theme
+     * machinery as the effects, listed apart because a menu theme is a whole
+     * scene rather than something laid over gameplay. See
+     * {@code EffectThemes.menus}.
+     */
+    static final String MENU_PREFIX = "[menu] ";
+
+    /**
      * Prefix marking one of the hidden patterns: the rainbow and the flags,
      * which no profile ships with and which only run in game when somebody
      * names one in a config. See {@code PatternFactory.hiddenPattern}.
@@ -367,6 +378,10 @@ public class ColorTuner {
 
         boolean isEffect() {
             return boss != null && id.startsWith(EFFECT_PREFIX);
+        }
+
+        boolean isMenu() {
+            return boss != null && id.startsWith(MENU_PREFIX);
         }
 
         boolean isHidden() {
@@ -542,6 +557,7 @@ public class ColorTuner {
         loadBossProfiles();
         loadDedicatedBosses();
         loadTomlThemes(EFFECT_PREFIX, EffectThemes.all());
+        loadTomlThemes(MENU_PREFIX, EffectThemes.menus());
         if (HIDDEN_PATTERNS) loadHiddenPatterns();
     }
 
@@ -1245,7 +1261,8 @@ public class ColorTuner {
     static String kindForLog() {
         if (current.isBoss()) {
             return current.boss().section() == null ? "boss bar pulse"
-                    : (current.isEffect() ? "effect layer / " : "boss layer / ") + current.boss().id();
+                    : (current.isEffect() ? "effect layer / "
+                            : current.isMenu() ? "menu theme / " : "boss layer / ") + current.boss().id();
         }
         if (current.isPortal()) return "portal field";
         if (current.isHidden()) return "hidden pattern / " + current.pattern();
@@ -2424,8 +2441,8 @@ public class ColorTuner {
 
     /** What the category picker above the profile list offers. */
     static final String[] CATEGORIES = HIDDEN_PATTERNS
-            ? new String[]{"all", "biomes", "portals", "bosses", "effects", "hidden", "tools"}
-            : new String[]{"all", "biomes", "portals", "bosses", "effects", "tools"};
+            ? new String[]{"all", "biomes", "portals", "bosses", "effects", "menus", "hidden", "tools"}
+            : new String[]{"all", "biomes", "portals", "bosses", "effects", "menus", "tools"};
 
     /**
      * The profiles in one category, then the painter (and, with exports on,
@@ -2438,6 +2455,7 @@ public class ColorTuner {
             String kind = id.startsWith(PORTAL_PREFIX) ? "portals"
                     : id.startsWith(BOSS_PREFIX) ? "bosses"
                     : id.startsWith(EFFECT_PREFIX) ? "effects"
+                    : id.startsWith(MENU_PREFIX) ? "menus"
                     : id.startsWith(HIDDEN_PREFIX) ? "hidden"
                     : "biomes";
             if (cat.equals("all") || cat.equals(kind)) items.add(id);
@@ -3268,16 +3286,17 @@ public class ColorTuner {
                 ? "  [ok - " + readToml(CONFIG_TOML).size() + " tables]"
                 : "  [MISSING - shipped boss colours]"));
 
-        int portals = 0, bosses = 0, effects = 0, hidden = 0;
+        int portals = 0, bosses = 0, effects = 0, menuThemes = 0, hidden = 0;
         for (Prof p : PROFILES.values()) {
             if (p.isPortal()) portals++;
             else if (p.isEffect()) effects++;
+            else if (p.isMenu()) menuThemes++;
             else if (p.isBoss()) bosses++;
             else if (p.isHidden()) hidden++;
         }
         System.out.println("profiles : " + PROFILES.size()
-                + " (" + (PROFILES.size() - portals - bosses - effects - hidden) + " biome, "
-                + portals + " portal, " + bosses + " boss, " + effects + " effect"
+                + " (" + (PROFILES.size() - portals - bosses - effects - menuThemes - hidden) + " biome, "
+                + portals + " portal, " + bosses + " boss, " + effects + " effect, " + menuThemes + " menu"
                 + (HIDDEN_PATTERNS ? ", " + hidden + " hidden" : "") + ")");
         if (PROFILES.isEmpty()) return;
 
@@ -3307,6 +3326,7 @@ public class ColorTuner {
         Map<String, Map<String, String>> toml = readToml(CONFIG_TOML);
         List<BossThemes.Theme> tomlThemes = new ArrayList<>(BossThemes.dedicated());
         tomlThemes.addAll(EffectThemes.all());
+        tomlThemes.addAll(EffectThemes.menus());
         for (BossThemes.Theme theme : tomlThemes) {
             Map<String, String> section = toml.getOrDefault(theme.section(), Map.of());
             StringBuilder b = new StringBuilder();
