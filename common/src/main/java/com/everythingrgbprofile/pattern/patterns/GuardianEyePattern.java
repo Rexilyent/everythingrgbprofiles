@@ -10,149 +10,107 @@ import com.everythingrgbprofile.pattern.PatternContext;
 import java.util.Map;
 
 /**
- * One enormous eye in dark water, spikes out, charging a laser at you.
+ * The Elder Guardian, whole and side-on: a spiked block of a fish with one big
+ * eye in its face, sweeping its tail and charging a laser out in front of it.
  *
- * <p>An Elder Guardian is a cube with an eye covering most of its face, and
- * that is the whole reason this draws what it draws. Same principle as the
- * dragon's silhouette and the Naga's body: the shape is the thing you
- * recognise, so draw the shape. A keyboard is unusually well suited to this
- * one — the board becomes the eye, which is the single most recognisable mob
- * silhouette in the game after the creeper.
+ * <h2>Why it is the mob and not just the eye</h2>
+ * An earlier version made the entire board the eye: a ring for the body, a
+ * pupil in the middle, and unlit keys between them for the iris. Two problems.
  *
- * <h2>Why the eye is a ring with a hole in it</h2>
- * {@code LightBudget} only ever ADDS light, which means a dark iris cannot be
- * painted over a lit body. There is no subtraction available to do it with.
+ * <p>It fell apart. The ring was about one key thick, so wherever it drifted
+ * over a wide key or the hole beside Enter a piece of it went missing, and the
+ * dark iris meant nothing joined what was left to the pupil.
  *
- * <p>So the body gets drawn as an annulus and the iris is simply the gap left
- * between it and the pupil: unlit keys, which on a keyboard is precisely what
- * dark looks like anyway.
+ * <p>And fixing that would have been worse, because a lone eyeball wandering
+ * around a keyboard is Terraria's Moon Lord. So the eye here belongs to a
+ * body. It never blinks and never looks around: it is fixed in the face, and
+ * everything that moves is something an eyeball does not have.
  *
- * <p>Attempting the obvious layering instead gets you a pale disc with a
- * slightly paler dot sitting in the middle of it, and nothing about that says
- * eye to anybody.
+ * <h2>Solid, with soft edges</h2>
+ * The body is filled, and the eye replaces the body's light instead of sitting
+ * in a gap, so there are no unlit keys inside the silhouette. Every shape is
+ * drawn as coverage that ramps over about a key rather than as an in-or-out
+ * test, so drifting slides light from one key to the next instead of popping
+ * keys on and off.
  *
- * <h2>The eye is an oval, and that is the point</h2>
- * Aspect-corrected, a full-size board is about 21 key widths across and 5.5
- * tall, so anything drawn genuinely round can be no more than about 2.7 key
- * widths in radius before the top and bottom are cut off. An earlier version
- * did exactly that and the result was five keys across: a ring one key thick
- * around an iris one key wide, which is not a shape, it is a smudge. There is
- * no size at which a circle both fits this board and reads as anything.
- *
- * <p>So it does not draw a circle. {@link #EYE_SQUASH} compresses the vertical
- * term until the eye is nearly twice as wide as it is tall, which lets it span
- * nine keys and every row — and costs nothing in recognition, because a drawn
- * eye is an oval anyway. The guardian's own eye is round; an eye in a picture
- * of a guardian has never had to be.
- *
- * <p>Filling the height that way leaves nowhere for the crown of spikes, so
- * it is not drawn as spears — see {@link #BODY_RADIUS_SWIMMING_KEYS} for what
- * the board does with it instead. What remains of the spines is a fringe on
- * the body's own edge.
- *
- * <h2>The laser is a line, not a ring</h2>
- * The charge could be drawn as a ring closing on the eye, and that would be
- * the wrong shape twice over. A laser is a line — and a ring contracting on
- * the middle of the board is already the Warden's arrival, an effect this one
- * must never be mistaken for. So the beam grows out of the eye along the
- * board's long axis, brightening and thickening across the three seconds the
- * Elder Guardian spends locked on, and the pupil constricts while it does.
- * That whole tell is real: 60 ticks of charge, synced to the client (an
- * ordinary guardian takes 80).
+ * <h2>Where it sits</h2>
+ * Left of centre, facing right, always. That keeps the body on the unbroken
+ * block of letter keys, puts the tail on the left edge, and leaves the laser
+ * the rest of the board to cross. The laser is a line and not a ring closing
+ * in, because a contracting ring is already the Warden's arrival. Its wind-up
+ * is the real one: 60 ticks, synced to the client.
  */
 public final class GuardianEyePattern implements Pattern {
 
-    /**
-     * How much the vertical term is compressed, after the usual aspect
-     * correction. 1 would draw a true circle; 0.55 makes the eye a little
-     * under twice as wide as it is tall.
-     *
-     * <p>Chosen against the board rather than by taste: at this squash the
-     * bristling radius of 4.85 key widths is 9.7 keys across and just over
-     * five rows tall, which on a full-size keyboard is most of the width and
-     * all of the height, and the swimming 4.05 is about eight across and four
-     * and a half tall. The eye is as large as the board can hold.
-     */
-    private static final double EYE_SQUASH = 0.55;
+    // Everything below is in key widths, measured from the body's centre with
+    // x toward the face and y downward, unless it says otherwise.
+
+    /** Where the body's centre sits, as a fraction of the board's width and height. */
+    private static final double CENTER_X = 0.375;
+    private static final double CENTER_Y = 0.545;
 
     /**
-     * The body's outer radius, in key widths along its wide axis, swimming and
-     * bristling.
-     *
-     * <p>The crown of spikes is drawn as the body <i>swelling</i>, and that is
-     * a concession to the board rather than a stylistic choice. Sizing the eye
-     * to the full height leaves nowhere for a spine to go: it gets the two
-     * rows above the ring and then it is off the board, so an extended crown
-     * came out as one extra lit key either side of the eye — a state nobody
-     * could read. Growing the whole eye by most of a key is unmissable, and it
-     * is the same information, because what puts the spikes out is the thing
-     * coming to a stop to aim at you.
+     * Board width the horizontal sizes were drawn for, and how far they may
+     * shrink on a narrower one. Height never scales: every board has about the
+     * same number of rows.
      */
-    private static final double BODY_RADIUS_SWIMMING_KEYS = 4.05;
-    private static final double BODY_RADIUS_BRISTLING_KEYS = 4.85;
-    /** Thickness of the body band. Constant, so the whole eye grows rather than the ring. */
-    private static final double BODY_BAND_KEYS = 1.5;
-    private static final double PUPIL_KEYS = 1.5;
+    private static final double FULL_WIDTH_KEYS = 20.0;
+    private static final double MIN_WIDTH_SCALE = 0.7;
+
+    /** Half-size and corner radius. Four rows tall, blocky on purpose: it is a Minecraft mob. */
+    private static final double BODY_HALF_WIDTH = 3.6;
+    private static final double BODY_HALF_HEIGHT = 1.95;
+    private static final double BODY_CORNER = 1.3;
+
+    /** The eye, set toward the face. Two rows tall and three or four keys across. */
+    private static final double EYE_X = 1.35;
+    private static final double EYE_HALF_WIDTH = 1.75;
+    private static final double EYE_HALF_HEIGHT = 1.0;
 
     /**
-     * Spines around the body, and how far they reach when fully extended.
-     *
-     * <p>Twelve rather than a tidier eight, and the reason is the board. Sizing
-     * the eye to the full height leaves no room above or below it, so a spine
-     * is only visible over any length if it points somewhere near horizontal —
-     * a steep one crosses the two rows it has and stops. At twelve the gap is
-     * 30 degrees, so whatever the crown has rotated to there is always a spine
-     * within fifteen degrees of flat, and always a pair of long ones out of
-     * the sides. An earlier version had ten spines turning at 0.035Hz and the
-     * crown appeared to come and go: every few seconds the rotation put every
-     * spine into the part of the board that cannot show one.
+     * Spines: root x, root y, then the direction they point. Fixed to the body
+     * rather than turning around it, because the board only has a row to spare
+     * above and below, and a rotating crown keeps aiming its spines at rows
+     * that do not exist.
      */
-    private static final int SPIKES = 12;
-    private static final double SPIKE_LENGTH_KEYS = 1.7;
-    /**
-     * Half-width of a spine, as a fraction of the gap between two of them.
-     * 0.17 of a 30-degree slot is about 5 degrees either side — thin enough to
-     * read as a spine rather than a pie slice.
-     */
-    private static final double SPIKE_HALF_SLOT = 0.17;
-    /** Turns of the whole spike crown per second. Slow: it hovers, it does not spin. */
-    private static final double SPIN_HZ = 0.02;
+    private static final double[][] SPINES = {
+            {-2.6, -1.4, -0.45, -1}, {0.0, -1.4, 0, -1}, {2.6, -1.4, 0.45, -1},
+            {-2.6, 1.4, -0.45, 1}, {2.6, 1.4, 0.45, 1},
+    };
+    private static final double SPINE_LENGTH = 1.9;
+    private static final double SPINE_HALF_THICKNESS = 0.42;
 
-    /** Beam thickness in key widths, at rest and at full charge. */
-    private static final double BEAM_HALF_THICKNESS_KEYS = 0.55;
-    private static final double BEAM_HALF_THICKNESS_CHARGED_KEYS = 1.25;
+    /** The tail: how far it trails, its thickness root to tip, and how far the tip sweeps. */
+    private static final double TAIL_LENGTH = 4.6;
+    private static final double TAIL_ROOT_HALF = 0.85;
+    private static final double TAIL_TIP_HALF = 0.4;
+    private static final double TAIL_SWEEP = 1.35;
+    /** Extra half-height of the fin on the last stretch of it. */
+    private static final double TAIL_FIN = 0.55;
+    /** Sweeps per second, swimming and hovering. It works for its speed. */
+    private static final double TAIL_HZ_SWIMMING = 0.85;
+    private static final double TAIL_HZ_HOVERING = 0.3;
 
-    /**
-     * The caustic wash: the water the thing is hovering in.
-     *
-     * <p>Two sines on deliberately unrelated frequencies, which is the same
-     * trick the biome water patterns use — a single sine reads as the whole
-     * board breathing in time, and light through water does not do that.
-     */
-    private static final double CAUSTIC_BASE = 0.085;
+    /** Beam half-thickness at the first flicker and at full charge. */
+    private static final double BEAM_HALF_THICKNESS = 0.7;
+    private static final double BEAM_HALF_THICKNESS_CHARGED = 1.5;
+
+    /** The water it hovers in. Two unrelated sines, so it shimmers rather than breathes. */
+    private static final double CAUSTIC_BASE = 0.07;
     private static final double CAUSTIC_DEPTH = 0.065;
 
     /**
-     * How far the eye drifts from the middle of the board while it swims, in
-     * key widths side to side and rows up and down.
-     *
-     * <p>The drift is the Guardian being alive in the water, not a map of
-     * where it is — the board has never been a map for this boss. It follows
-     * the mob's own rhythm: it swims about with its spikes in, bobs in place
-     * with them out, and holds still to aim, so the eye settling is part of
-     * the lock-on rather than something to read past. Mostly sideways, because
-     * the eye already fills every row and the board has room only across.
+     * How far it wanders while swimming. Small: it is alive in the water, not
+     * a map of where the mob is. It settles to a bob while hovering and nearly
+     * stops to aim, which is part of the tell.
      */
-    private static final double DRIFT_KEYS = 2.2;
-    private static final double DRIFT_ROWS = 0.35;
-    /** Share of that drift kept while hovering with the crown out: a bob rather than a swim. */
+    private static final double DRIFT_X = 1.1;
+    private static final double DRIFT_Y = 0.3;
     private static final double DRIFT_HOVERING_SHARE = 0.4;
-    /** How much of the drift is left at full charge. */
     private static final double DRIFT_AT_FULL_CHARGE = 0.2;
     /**
-     * Seconds for the drift to settle toward a new size. Without it the eye
-     * would jump the moment a beam fires, because the charge drops straight
-     * back to zero and the hover it returns to is wider than the aim.
+     * Seconds for the drift to settle toward a new size. Without it the body
+     * would jump when a beam fires, because the charge drops straight to zero.
      */
     private static final double DRIFT_EASE_SECONDS = 0.8;
 
@@ -164,6 +122,8 @@ public final class GuardianEyePattern implements Pattern {
 
     // Render-thread only.
     private double shownDrift = 0;
+    /** Accumulated rather than derived from the clock, so a change of tail speed cannot make it jump. */
+    private double tailPhase = 0;
     private long lastRenderMillis = Long.MIN_VALUE;
 
     /** @param spikes 0 retracted and swimming, 1 fully out and hovering */
@@ -195,16 +155,18 @@ public final class GuardianEyePattern implements Pattern {
 
     @Override
     public Map<KeyGrid.LedRef, LayerPixel> render(PatternContext ctx, long elapsedMillis) {
+        // One read each, so a setter landing mid-frame cannot tear the drawing.
+        double spikes = this.spikes, charge = this.charge, flash = this.flash;
+        double curse = this.curse, glow = this.glow;
+
         double seconds = elapsedMillis / 1000.0;
         KeyGrid grid = ctx.grid();
-        double aspect = Math.max(0.05, grid.aspectRatio());
         double keyWidth = grid.keyWidthNormalised();
+        double widthKeys = 1.0 / keyWidth;
+        double heightKeys = Math.max(0.05, grid.aspectRatio()) / keyWidth;
+        double sx = Math.max(MIN_WIDTH_SCALE, Math.min(1.0, widthKeys / FULL_WIDTH_KEYS));
 
-        // --- the drift ---------------------------------------------------
-        // One number, 1 for swimming and 0 for dead still, eased over time so
-        // it never steps. Its shape is two sines per axis on unrelated
-        // periods, which wanders rather than tracing the same figure-eight
-        // every fourteen seconds.
+        // --- motion --------------------------------------------------------
         double wantedDrift = (DRIFT_HOVERING_SHARE + (1 - DRIFT_HOVERING_SHARE) * (1 - spikes))
                 * (1 - (1 - DRIFT_AT_FULL_CHARGE) * charge);
         if (lastRenderMillis == Long.MIN_VALUE || elapsedMillis < lastRenderMillis) {
@@ -212,130 +174,122 @@ public final class GuardianEyePattern implements Pattern {
         } else {
             double dt = Math.min(0.25, (elapsedMillis - lastRenderMillis) / 1000.0);
             shownDrift += (wantedDrift - shownDrift) * (1 - Math.exp(-dt / DRIFT_EASE_SECONDS));
+            double hz = TAIL_HZ_SWIMMING + (TAIL_HZ_HOVERING - TAIL_HZ_SWIMMING) * spikes;
+            tailPhase = (tailPhase + 2 * Math.PI * hz * dt) % (2 * Math.PI);
         }
         lastRenderMillis = elapsedMillis;
-        double driftX = DRIFT_KEYS * shownDrift
+        // Two sines per axis on unrelated periods, which wanders instead of
+        // tracing the same figure-eight forever.
+        double cx = CENTER_X * widthKeys + DRIFT_X * sx * shownDrift
                 * (0.75 * Math.sin(2 * Math.PI * seconds / 14.0) + 0.25 * Math.sin(2 * Math.PI * seconds / 5.3 + 1.1));
-        double driftY = DRIFT_ROWS * shownDrift
+        double cy = CENTER_Y * heightKeys + DRIFT_Y * shownDrift
                 * (0.7 * Math.sin(2 * Math.PI * seconds / 6.1 + 0.4) + 0.3 * Math.sin(2 * Math.PI * seconds / 2.9));
-        double cx = grid.centerX() + driftX * keyWidth;
-        // A row is a key width tall once the aspect correction is undone.
-        double cy = grid.centerY() + driftY * keyWidth / aspect;
 
         RGBColor water = ctx.baseColor();
-        // Already blended toward the beam colour by the effect as the charge
-        // climbs — see ElderGuardianEffect. The pattern only ever sees two
-        // colours, which is what PatternContext carries.
+        // Already run toward the beam colour by the effect as the charge
+        // climbs; see ElderGuardianEffect.
         RGBColor eye = ctx.resolvedAccentColor();
-
-        double outer = (BODY_RADIUS_SWIMMING_KEYS
-                + (BODY_RADIUS_BRISTLING_KEYS - BODY_RADIUS_SWIMMING_KEYS) * spikes) * keyWidth;
-        double inner = outer - BODY_BAND_KEYS * keyWidth;
-        double pupil = PUPIL_KEYS * keyWidth * (1.0 - 0.32 * charge);
-        double reach = outer + SPIKE_LENGTH_KEYS * keyWidth * spikes;
-        double spin = 2 * Math.PI * SPIN_HZ * seconds;
-        double slot = 2 * Math.PI / SPIKES;
 
         // Cursed water heaves: half the rate, twice the depth.
         double causticHz = 0.19 - 0.11 * curse;
         double causticDepth = CAUSTIC_DEPTH * (1 + 1.8 * curse);
-        double beamHalf = (BEAM_HALF_THICKNESS_KEYS
-                + (BEAM_HALF_THICKNESS_CHARGED_KEYS - BEAM_HALF_THICKNESS_KEYS) * charge) * keyWidth;
-        // Runs out of the eye to the far edge as it locks on. Squared so the
-        // first second of the wind-up is a thread and the last is a bar.
-        double beamReach = charge * charge * 1.2;
+
+        // The beam outlives the charge by the length of the flash, so the shot
+        // leaves along the line it was aimed down. Squared so the first second
+        // of the wind-up is a flicker at the eye and the last is a bar.
+        double beam = Math.max(charge * charge, flash);
+        double beamHalf = BEAM_HALF_THICKNESS + (BEAM_HALF_THICKNESS_CHARGED - BEAM_HALF_THICKNESS) * beam;
+        double beamStart = (EYE_X + EYE_HALF_WIDTH * 0.5) * sx;
+        double beamReach = beam * (widthKeys + 1 - cx - beamStart);
 
         LightBudget budget = new LightBudget();
         for (KeyGrid.LedPosition key : grid.allKeys()) {
-            double dx = key.x() - cx;
-            // Two vertical distances, deliberately. The aspect-corrected one
-            // is honest key widths and is what the beam is measured in; the
-            // squashed one is what turns the circle into the eye, and
-            // everything radial shares it — ring, spikes and pupil — so the
-            // crown radiates from the oval rather than from a circle inside
-            // it. Using the squashed one for the beam would quietly make it
-            // half as thick as its own constants say.
-            double dyFlat = (key.y() - cy) * aspect;
-            double dy = dyFlat / EYE_SQUASH;
-            double d = Math.hypot(dx, dy);
+            double x = key.x() * widthKeys - cx;
+            double y = key.y() * heightKeys - cy;
 
-            // --- the water -------------------------------------------
-            // Only outside the body, which occludes the water behind it. This
-            // is what makes the iris an iris: it is unlit keys, and unlit
-            // means nothing else may light them. An earlier version washed the
-            // whole board and the eye came out as a bright dot in a teal field
-            // with no structure between them — the ring, the spikes and the
-            // water were all the same colour at much the same brightness, so
-            // none of the three had an edge.
-            //
-            // Low spatial frequencies on purpose: a few radians across the
-            // whole board reads as bands of light moving through water,
-            // whereas the 7.3 this started at read as per-key noise — a wave
-            // shorter than the key pitch is noise by definition.
-            if (d > outer) {
-                double caustic = CAUSTIC_BASE + causticDepth * (0.5 + 0.5 * Math.sin(
-                        2 * Math.PI * causticHz * seconds + key.x() * 3.0 + key.y() * 1.4))
-                        * (0.6 + 0.4 * Math.sin(
-                        2 * Math.PI * causticHz * 0.61 * seconds - key.x() * 1.7));
-                budget.add(key.ref(), water, caustic * glow);
-            }
+            double body = coverage(roundedBox(x, y, BODY_HALF_WIDTH * sx, BODY_HALF_HEIGHT, BODY_CORNER));
+            double tail = tail(x, y, sx);
+            double spines = spikes > 0.01 ? spines(x, y, sx, spikes) : 0;
+            double iris = coverage(roundedBox(x - EYE_X * sx, y,
+                    EYE_HALF_WIDTH * sx, EYE_HALF_HEIGHT, EYE_HALF_HEIGHT * 0.8));
+            double laser = beam > 0.01 ? laser(x - beamStart, y, beamReach, beamHalf) * beam : 0;
 
-            // --- the beam --------------------------------------------
-            // Drawn before the body so the body's own light sits on top of it
-            // where they meet, which is what keeps the eye readable through a
-            // full-charge beam rather than washed out by it.
-            if (charge > 0.01 && Math.abs(dyFlat) <= beamHalf && Math.abs(dx) <= beamReach) {
-                // Fades along its length, so it reads as coming from the eye
-                // rather than as a bar that happens to cross it.
-                double along = 1.0 - Math.abs(dx) / Math.max(1e-6, beamReach);
-                double taper = 1.0 - Math.abs(dyFlat) / Math.max(1e-6, beamHalf);
-                budget.add(key.ref(), eye, along * taper * charge * charge * 1.35 * glow);
-            }
+            // Each layer hides what is behind it by taking its share of the
+            // key. LightBudget only adds, so without this the amber eye would
+            // go green over the teal body and the beam would go blue.
+            double solid = Math.max(body, Math.max(tail, spines));
+            double front = 1 - Math.max(iris, laser);
 
-            // --- the body ring ---------------------------------------
-            if (d >= inner && d <= outer) {
-                // Brightest in the middle of the band, so the ring has an edge
-                // on both sides instead of bleeding into the iris.
-                double across = 1.0 - Math.abs(d - (inner + outer) / 2) / ((outer - inner) / 2);
-                budget.add(key.ref(), water, (0.35 + 0.65 * across) * 1.6 * glow);
-            }
+            double caustic = CAUSTIC_BASE + causticDepth * (0.5 + 0.5 * Math.sin(
+                    2 * Math.PI * causticHz * seconds + key.x() * 3.0 + key.y() * 1.4))
+                    * (0.6 + 0.4 * Math.sin(2 * Math.PI * causticHz * 0.61 * seconds - key.x() * 1.7));
+            budget.add(key.ref(), water, caustic * (1 - solid) * front * glow);
 
-            // --- the spikes ------------------------------------------
-            if (spikes > 0.01 && d > outer && d <= reach) {
-                double angle = Math.atan2(dy, dx) - spin;
-                double k = angle / slot;
-                double offset = Math.abs(k - Math.rint(k));
-                if (offset < SPIKE_HALF_SLOT) {
-                    // Thins toward the tip both ways: along the spine and
-                    // across it, so a spine is a spike and not a bar.
-                    double out = 1.0 - (d - outer) / Math.max(1e-6, reach - outer);
-                    double across = 1.0 - offset / SPIKE_HALF_SLOT;
-                    // Kept under the ring's brightness so the body still has a
-                    // clear outer edge with spines attached to it, rather than
-                    // the two merging into one ragged mass.
-                    budget.add(key.ref(), water, out * across * 0.8 * glow);
-                }
-            }
+            // Lit from above like everything underwater. The body stays under
+            // the spines and the eye, so both stand off it.
+            double shade = 0.78 - 0.13 * Math.max(-1, Math.min(1, y / BODY_HALF_HEIGHT));
+            double hide = Math.max(body * shade, Math.max(tail * 0.62, spines * 1.25));
+            budget.add(key.ref(), water, hide * front * glow);
 
-            // --- the pupil -------------------------------------------
-            if (d <= pupil) {
-                double f = 1.0 - d / Math.max(1e-6, pupil);
-                // Hotter as it locks on, which together with the pupil
-                // shrinking is the eye narrowing at you.
-                budget.add(key.ref(), eye, (0.55 + 0.45 * f) * (1.0 + 1.4 * charge) * glow);
-            }
+            // Hottest in the middle, and hotter all over as it locks on.
+            double centre = Math.max(0, 1 - Math.hypot((x - EYE_X * sx) / (EYE_HALF_WIDTH * sx), y / 1.6));
+            budget.add(key.ref(), eye, iris * (1 - laser) * (0.8 + 0.3 * centre) * (1 + 0.5 * charge) * glow);
+            budget.add(key.ref(), eye, laser * 1.1 * glow);
 
-            // --- the beam landing ------------------------------------
-            // Held under 1 deliberately. LightBudget normalises each key
-            // against its own peak, so a flash that saturates every key on its
-            // own takes them all to full alpha and the eye stops existing for
-            // the length of it — the shape vanishing at the one moment the
-            // effect is loudest. Leaving headroom lets the eye and the beam
-            // still sit on top of the glare.
+            // The beam landing lights the water, not the Guardian. A wash over
+            // everything would erase the shape at the loudest moment there is.
             if (flash > 0.001) {
-                budget.add(key.ref(), eye, flash * 0.8);
+                budget.add(key.ref(), eye, flash * 0.55 * (1 - solid) * front);
             }
         }
         return budget.resolve();
+    }
+
+    /** Signed distance to edge, in keys, turned into how much of a key is covered. */
+    private static double coverage(double distance) {
+        return Math.max(0, Math.min(1, 0.5 - distance));
+    }
+
+    private static double roundedBox(double x, double y, double halfWidth, double halfHeight, double corner) {
+        double qx = Math.abs(x) - halfWidth + corner;
+        double qy = Math.abs(y) - halfHeight + corner;
+        return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - corner;
+    }
+
+    /** A wave travelling down the tail, wider toward the tip, with a fin on the end. */
+    private double tail(double x, double y, double sx) {
+        // Starts inside the body so there is never a seam between the two.
+        double root = -(BODY_HALF_WIDTH - 0.8) * sx;
+        double along = (root - x) / ((TAIL_LENGTH + 0.8) * sx);
+        if (along < 0 || along > 1.15) return 0;
+        double t = Math.min(1, along);
+        double middle = TAIL_SWEEP * t * Math.sin(tailPhase - 2.2 * t);
+        double half = TAIL_ROOT_HALF + (TAIL_TIP_HALF - TAIL_ROOT_HALF) * t
+                + TAIL_FIN * Math.max(0, (t - 0.7) / 0.3);
+        double tip = Math.max(0, Math.min(1, (1.15 - along) / 0.15));
+        return coverage(Math.abs(y - middle) - half) * tip;
+    }
+
+    private static double spines(double x, double y, double sx, double out) {
+        double best = 0;
+        for (double[] s : SPINES) {
+            double norm = Math.hypot(s[2], s[3]);
+            double ux = s[2] / norm, uy = s[3] / norm;
+            double px = x - s[0] * sx, py = y - s[1];
+            double along = px * ux + py * uy;
+            double length = SPINE_LENGTH * out;
+            double nearest = Math.max(0, Math.min(length, along));
+            double d = Math.hypot(px - ux * nearest, py - uy * nearest);
+            best = Math.max(best, coverage(d - SPINE_HALF_THICKNESS));
+        }
+        return best * out;
+    }
+
+    /** Forward of the eye only. Dims a little with distance, so it reads as leaving the eye. */
+    private static double laser(double x, double y, double reach, double half) {
+        if (x < 0 || x > reach) return 0;
+        double tip = Math.min(1, reach - x);
+        double across = Math.max(0, 1 - Math.abs(y) / half);
+        return Math.min(1, across * 1.5) * tip * (1 - 0.35 * x / Math.max(1e-6, reach));
     }
 }

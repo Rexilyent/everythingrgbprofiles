@@ -264,6 +264,8 @@ public final class RGBProfileConfig {
     public static final ConfigSpec.ConfigValue<String> WARDEN_PRESENCE_GLINT_COLOR;
     public static final ConfigSpec.IntValue WARDEN_ACTIVE_TWINKLE_COUNT;
     public static final ConfigSpec.IntValue WARDEN_ACTIVE_TWINKLE_INTERVAL_MILLIS;
+    public static final ConfigSpec.ConfigValue<String> WARDEN_HEART_COLOR;
+    public static final ConfigSpec.ConfigValue<String> WARDEN_SONIC_BOOM_COLOR;
 
     // [menuTheme]
     public static final ConfigSpec.BooleanValue MENU_THEME_ENABLED;
@@ -461,7 +463,7 @@ public final class RGBProfileConfig {
         // and the End follow portalTransitionEnabled and nothing else.
         AETHER_ENABLED = b.comment(
                         "Master switch for everything this mod does for the Aether: the portal effect on",
-                        "the way in and out, and the Slider, Sun Spirit and Valkyrie Queen boss rooms.",
+                        "the way in and out, and the Slider, Sun Spirit and Valkyrie Queen fights.",
                         "",
                         "Off means the Aether is treated as a dimension this mod has never heard of. Its",
                         "portal lights nothing -- not even a generic derived colour, because with a portal",
@@ -483,8 +485,8 @@ public final class RGBProfileConfig {
                         "See aetherEnabled for what 'off' means in full. No-op if the mod isn't installed.")
                 .define("twilightForestEnabled", true);
         BUMBLEZONE_ENABLED = b.comment(
-                        "Master switch for everything this mod does for the Bumblezone, which is currently",
-                        "its portal effect -- the ring-shaped field it gets in place of the usual spiral,",
+                        "Master switch for everything this mod does for the Bumblezone: the scenes for",
+                        "its nine biomes, and its portal effect -- the ring-shaped field it gets in place of the usual spiral,",
                         "and the dwell that fires off its teleport screen rather than a portal block, since",
                         "it is entered by throwing an ender pearl at a beehive (or using certain items on",
                         "one), with no portal block anywhere.",
@@ -857,6 +859,16 @@ public final class RGBProfileConfig {
         WARDEN_ACTIVE_TWINKLE_INTERVAL_MILLIS = b.comment(
                         "How often those glints move to new keys. Lower is more agitated.")
                 .defineInRange("activeTwinkleIntervalMillis", 1100, 50, 5000);
+        WARDEN_HEART_COLOR = b.comment(
+                        "The Warden's heart glowing in the middle of the board, thumping on its real",
+                        "heartbeat, which speeds up as it gets angrier. Also the tendrils flickering along",
+                        "the top when it hears a vibration.")
+                .define("heartColor", "#14D2A8");
+        WARDEN_SONIC_BOOM_COLOR = b.comment(
+                        "The sonic boom: the charge gathering in the middle for 1.7 seconds, then the",
+                        "blast. A furious Warden's heart also drifts toward it. Keep it pale and bright.",
+                        "It's the flash that tells you to get out of the way.")
+                .define("sonicBoomColor", "#9CFFF0");
         b.pop();
 
         b.push("portalTransition");
@@ -1025,8 +1037,8 @@ public final class RGBProfileConfig {
 
         b.push("elderGuardian");
         ELDER_GUARDIAN_ENABLED = b.comment(
-                        "Elder Guardians get an eye drawn on the keys instead of a generic boss pulse: "
-                                + "the body with its crown of spikes, and the laser winding up. The "
+                        "Elder Guardians get drawn on the keys instead of a generic boss pulse: the "
+                                + "spiked body, the eye, the tail, and the laser winding up. The "
                                 + "wind-up is the useful part — it runs for a full three seconds, which "
                                 + "is your window to break line of sight, and the board is in step with "
                                 + "the real one rather than guessing.")
@@ -1047,7 +1059,7 @@ public final class RGBProfileConfig {
                         "How long it keeps the board after the last one drops out of range. Monuments "
                                 + "are full of walls, and swimming behind one does not end the fight.")
                 .defineInRange("graceMillis", 4000, 0, 60000);
-        ELDER_GUARDIAN_FADE_MILLIS = b.comment("How long the eye takes to dissolve back into the biome once they really are gone.")
+        ELDER_GUARDIAN_FADE_MILLIS = b.comment("How long it takes to dissolve back into the biome once they really are gone.")
                 .defineInRange("fadeOutMillis", 1600, 100, 10000);
         b.pop();
 
@@ -1165,13 +1177,13 @@ public final class RGBProfileConfig {
         SLIDER_ENABLED = b.comment(Feature.SLIDER.configComment(
                         "The Aether's Slider gets its room drawn on the keys instead of a generic boss "
                                 + "pulse: the board is the boss room seen from above with north at the "
-                                + "top, the cube slides and slams where the real one does, and a gold "
-                                + "dot marks where you are standing. Costs nothing when the Aether is absent. "
+                                + "top, the cube slides and slams where the real one does, scorching the "
+                                + "floor behind it and cracking as it is hurt. Costs nothing when the Aether is absent. "
                                 + "Off whatever this says if aetherEnabled in [features] is off."))
                 .define("enabled", true);
         SLIDER_STONE_COLOR = b.comment("The cube, the dust it throws up, and the dungeon floor.")
                 .define("stoneColor", "#6F7B8C");
-        SLIDER_RUNE_COLOR = b.comment("The runes on the cube while it is awake.")
+        SLIDER_RUNE_COLOR = b.comment("The rune in the cube, its cracks, and the floor it scorches.")
                 .define("runeColor", "#3A86FF");
         SLIDER_CRITICAL_COLOR = b.comment("The runes below a quarter health, where the real one turns red and speeds up.")
                 .define("criticalColor", "#FF3308");
@@ -1191,18 +1203,19 @@ public final class RGBProfileConfig {
 
         b.push("sunSpirit");
         SUN_SPIRIT_ENABLED = b.comment(Feature.SUN_SPIRIT.configComment(
-                        "The Aether's Sun Spirit gets its boss room drawn on the keys instead of a generic "
-                                + "boss pulse: the board is the room seen from above with north at the top, "
-                                + "the spirit is a burning sun where the real one flies, and the fire on the "
-                                + "floor and the crystals it throws are drawn where they really are. When "
-                                + "an ice crystal freezes it, it turns blue and a ring counts down the time "
-                                + "you have to hit it. Costs nothing when the Aether is absent. "
+                        "The Aether's Sun Spirit gets drawn on the keys instead of a generic boss pulse: "
+                                + "a huge sun over the bottom edge of the board, rays out to both ends. It "
+                                + "rises when the fight starts, sinks as it is hurt, and sets when it dies. "
+                                + "Ice crystals hang in the top corners and flash white when one is close "
+                                + "enough to hit. Frozen, the whole board ices over and melts from both ends "
+                                + "inward, which is the time you have left. Costs nothing when the Aether is "
+                                + "absent. "
                                 + "Off whatever this says if aetherEnabled in [features] is off."))
                 .define("enabled", true);
         SUN_SPIRIT_SUN_COLOR = b.comment("The spirit's body.").define("sunColor", "#FFA012");
-        SUN_SPIRIT_FLAME_COLOR = b.comment("Its corona, the fire on the floor, the fire crystals, and the room's glow.")
+        SUN_SPIRIT_FLAME_COLOR = b.comment("Its rays, the fire along the ground, and the fire crystals.")
                 .define("flameColor", "#E0460F");
-        SUN_SPIRIT_ICE_COLOR = b.comment("Frozen, the countdown ring, and the ice crystals.")
+        SUN_SPIRIT_ICE_COLOR = b.comment("Frozen, the ice that counts it down, and the ice crystals.")
                 .define("iceColor", "#3FB4F0");
         SUN_SPIRIT_DETECTION_RADIUS = b.comment(
                         "Blocks. The same as the generic boss detector's radius by default, so this "
@@ -1212,26 +1225,26 @@ public final class RGBProfileConfig {
                         "How long it keeps the board after the spirit drops out of range. Short, because "
                                 + "it never leaves its room.")
                 .defineInRange("graceMillis", 3000, 0, 60000);
-        SUN_SPIRIT_FADE_MILLIS = b.comment("How long the room takes to dissolve back into the biome once it is gone.")
+        SUN_SPIRIT_FADE_MILLIS = b.comment("How long it takes to dissolve back into the biome once it is gone.")
                 .defineInRange("fadeOutMillis", 1500, 100, 10000);
         b.pop();
 
         b.push("valkyrieQueen");
         VALKYRIE_QUEEN_ENABLED = b.comment(Feature.VALKYRIE_QUEEN.configComment(
-                        "The Aether's Valkyrie Queen gets her throne room drawn on the keys instead of a "
-                                + "generic boss pulse: the board is the room seen from above with north at the "
-                                + "top, and she is a winged figure where the real one is, turned toward you, "
-                                + "with her wings folded, open or swept into a lunge. Her teleports, the "
-                                + "thunder crystals she throws and the lightning they become are drawn where "
-                                + "they happen, and each crystal's crackle speeds up as its fuse runs out. "
+                        "The Aether's Valkyrie Queen gets drawn on the keys instead of a generic boss "
+                                + "pulse: a gold figure facing you with silver wings across the whole board. "
+                                + "They open when the fight starts, beat when she jumps and sweep in when she "
+                                + "lunges, and shrink as she is hurt. Her sword slashes across the board, she "
+                                + "scatters into feathers when she teleports, and her thunder crystals crackle "
+                                + "in the bottom corners, faster as they run out, until the lightning lands. "
                                 + "Costs nothing when the Aether is absent. Off whatever this says if "
                                 + "aetherEnabled in [features] is off."))
                 .define("enabled", true);
-        VALKYRIE_QUEEN_SILVER_COLOR = b.comment("Her body and wings, and the puff she leaves when she teleports.")
+        VALKYRIE_QUEEN_SILVER_COLOR = b.comment("Her wings, her sword, and the feathers she leaves when she teleports.")
                 .define("silverColor", "#B8C4FF");
-        VALKYRIE_QUEEN_GOLD_COLOR = b.comment("The room's glow, the fight starting, and the room opening when she is beaten.")
+        VALKYRIE_QUEEN_GOLD_COLOR = b.comment("Her armour and halo, the fight starting, and the light opening out when she is beaten.")
                 .define("goldColor", "#FFB12E");
-        VALKYRIE_QUEEN_LIGHTNING_COLOR = b.comment("Thunder crystals, the reach of their lightning, and the strikes themselves.")
+        VALKYRIE_QUEEN_LIGHTNING_COLOR = b.comment("Thunder crystals, and the lightning they become.")
                 .define("lightningColor", "#1FD8FF");
         VALKYRIE_QUEEN_DETECTION_RADIUS = b.comment(
                         "Blocks. The same as the generic boss detector's radius by default, so this "
@@ -1241,7 +1254,7 @@ public final class RGBProfileConfig {
                         "How long it keeps the board after she drops out of range. Short, because she "
                                 + "never leaves her room.")
                 .defineInRange("graceMillis", 3000, 0, 60000);
-        VALKYRIE_QUEEN_FADE_MILLIS = b.comment("How long the room takes to dissolve back into the biome once she is gone.")
+        VALKYRIE_QUEEN_FADE_MILLIS = b.comment("How long she takes to dissolve back into the biome once she is gone.")
                 .defineInRange("fadeOutMillis", 1500, 100, 10000);
         b.pop();
 
