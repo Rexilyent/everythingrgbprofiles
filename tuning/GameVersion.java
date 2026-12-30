@@ -30,13 +30,23 @@ import java.util.Properties;
  * and {@link #problems} says why, rather than the sulfur theme quietly not
  * being there and you wondering whether you imagined it.
  *
- * <p>{@code -Dtuner.mcVersion=26.2} overrides the file, for pointing the tuner
- * at a build of some other branch.
+ * <p>{@code tuner_mc_version} in the same file wins over
+ * {@code minecraft_version} when it's set. It's for a branch carrying content
+ * for a game version that isn't released yet: the build has to target a
+ * version Loom and NeoForge can download, while the tuner should still show
+ * the new content. {@code -Dtuner.mcVersion=26.2} overrides both, for pointing
+ * the tuner at a build of some other branch.
  */
 final class GameVersion {
 
     /** Minecraft 26.2: the sulfur caves, and a sulfur cave on the title screen. */
     static final String SULFUR = "26.2";
+
+    /** Minecraft 26.3: the dappled forest, and the autumn leaf menu theme. */
+    static final String DAPPLED_FOREST = "26.3";
+
+    /** Minecraft 26.4: the ice caves, and the ice cave menu theme. */
+    static final String ICE_CAVES = "26.4";
 
     /**
      * Patterns that only exist from a given version, by the name profiles use
@@ -45,11 +55,13 @@ final class GameVersion {
      * fine while being completely wrong.
      */
     private static final Map<String, String> PATTERN_SINCE = Map.of(
-            "sulfur-cave", SULFUR);
+            "sulfur-cave", SULFUR,
+            "ice-cave", ICE_CAVES);
 
     /** Biomes the game only has from a given version. */
     private static final Map<String, String> BIOME_SINCE = Map.of(
-            "minecraft:sulfur_caves", SULFUR);
+            "minecraft:sulfur_caves", SULFUR,
+            "minecraft:ice_caves", ICE_CAVES);
 
     private static final Path PROPERTIES = Paths.get("gradle.properties");
 
@@ -68,7 +80,8 @@ final class GameVersion {
         try (Reader r = Files.newBufferedReader(PROPERTIES)) {
             Properties p = new Properties();
             p.load(r);
-            String v = p.getProperty("minecraft_version");
+            String v = p.getProperty("tuner_mc_version");
+            if (v == null || v.isBlank()) v = p.getProperty("minecraft_version");
             return v == null || v.isBlank() ? null : v.trim();
         } catch (IOException e) {
             return null;
@@ -147,6 +160,9 @@ final class GameVersion {
     static String describe() {
         return CURRENT == null
                 ? "unknown (no minecraft_version in gradle.properties); version-bound entries hidden"
-                : CURRENT + (atLeast(SULFUR) ? ", sulfur caves on" : ", sulfur caves off (they arrive in " + SULFUR + ")");
+                : CURRENT + (atLeast(SULFUR) ? ", sulfur caves on" : ", sulfur caves off (they arrive in " + SULFUR + ")")
+                        + (atLeast(DAPPLED_FOREST) ? ", dappled forest on"
+                                : ", dappled forest off (it arrives in " + DAPPLED_FOREST + ")")
+                        + (atLeast(ICE_CAVES) ? ", ice caves on" : ", ice caves off (they arrive in " + ICE_CAVES + ")");
     }
 }

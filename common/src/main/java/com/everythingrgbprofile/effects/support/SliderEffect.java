@@ -67,8 +67,6 @@ public final class SliderEffect implements EffectController {
      * its centre 6 from the middle.
      */
     public static final double ROOM_REACH_BLOCKS = 6.0;
-    /** Half the room's floor, which is how far you can stand from the middle. */
-    private static final double ROOM_FLOOR_HALF_BLOCKS = 7.0;
     /**
      * Height the lift is measured against. The room is twelve blocks tall
      * inside, but the Slider only climbs to chase someone who has climbed, and
@@ -98,7 +96,7 @@ public final class SliderEffect implements EffectController {
     private static final double PEAK_DECAY_SECONDS = 0.3;
     /** How long after it last moved a Slider still counts as awake without a boss bar. */
     private static final long MOTION_MEANS_AWAKE_MILLIS = 2500;
-    /** Speed at which the trail is drawn at full length. */
+    /** Speed at which the scorch behind it and the glow of its leading face are at full strength. */
     private static final double FULL_TRAIL_SPEED = 14.0;
     /**
      * Shortest gap between two hit flashes. Vanilla's hurt immunity already
@@ -110,7 +108,7 @@ public final class SliderEffect implements EffectController {
     private static final long MIN_HIT_GAP_MILLIS = 500;
 
     /**
-     * Per-frame easing for the runes lighting and turning red. Frame-rate
+     * Per-frame easing for the runes lighting. Frame-rate
      * dependent, and fine for the same reason as the Elder Guardian's spikes:
      * a cosmetic ease on the one steady SDK thread.
      */
@@ -141,7 +139,6 @@ public final class SliderEffect implements EffectController {
     private long prevAtMillis;
     private double curX, curY, curZ;
     private long curAtMillis;
-    private double playerX, playerZ;
     private double health = 1.0;
     private boolean awake = false;
     private double speed = 0;
@@ -152,7 +149,6 @@ public final class SliderEffect implements EffectController {
     private long lastHitAtMillis = Long.MIN_VALUE;
     private long deadAtMillis = Long.MIN_VALUE;
     private double shownIgnition = 0;
-    private double shownCritical = 0;
 
     public SliderEffect(int priority) {
         this.priority = priority;
@@ -175,7 +171,7 @@ public final class SliderEffect implements EffectController {
      * @param x              world position of the Slider
      * @param y              its feet, which is what the lift is measured from
      * @param z              world position of the Slider
-     * @param playerX        your position, for the marker and the direction of a hit
+     * @param playerX        your position, for the direction of a hit
      * @param playerZ        your position
      * @param healthFraction 0 to 1
      * @param bossMusic      whether a boss bar that plays music is on screen
@@ -201,7 +197,6 @@ public final class SliderEffect implements EffectController {
             // fight already under way is not the moment the Slider woke.
             awake = bossMusic;
             shownIgnition = awake ? 1 : 0;
-            shownCritical = awake && newHealth <= CRITICAL_FRACTION ? 1 : 0;
             cube.reset();
         } else {
             track(x, y, z, nowMillis);
@@ -212,8 +207,6 @@ public final class SliderEffect implements EffectController {
             cube.restore();
         }
         followRoom(x, y, z);
-        this.playerX = playerX;
-        this.playerZ = playerZ;
 
         boolean nowAwake = bossMusic
                 || (lastMovedAtMillis != Long.MIN_VALUE
@@ -231,7 +224,7 @@ public final class SliderEffect implements EffectController {
                     alongX ? 0 : (int) Math.signum(awayZ), nowMillis);
         }
         if (nowAwake && newHealth <= CRITICAL_FRACTION && health > CRITICAL_FRACTION) {
-            cube.enrage(criticalColor, nowMillis);
+            cube.enrage(nowMillis);
         }
         awake = nowAwake;
         health = newHealth;
@@ -396,10 +389,8 @@ public final class SliderEffect implements EffectController {
     public Map<KeyGrid.LedRef, LayerPixel> render(KeyGrid grid, long nowMillis) {
         if (presence(nowMillis) <= 0.004) return Map.of();
 
-        boolean dead = deadAtMillis != Long.MIN_VALUE;
         shownIgnition += ((awake ? 1 : 0) - shownIgnition) * SMOOTHING;
         boolean critical = awake && health <= CRITICAL_FRACTION;
-        shownCritical += ((critical ? 1 : 0) - shownCritical) * SMOOTHING;
 
         // One sample behind, gliding from the previous position to the latest
         // over the time the two were apart. A tick of lag buys a cube that
@@ -412,13 +403,13 @@ public final class SliderEffect implements EffectController {
         double z = prevZ + (curZ - prevZ) * t;
 
         double lift = Math.max(0, Math.min(1, (y - anchorY) / LIFT_REACH_BLOCKS));
-        double glow = 0.9 + 0.3 * (1 - health) + 0.15 * shownCritical;
         cube.setCube((x - anchorX) / ROOM_REACH_BLOCKS, (z - anchorZ) / ROOM_REACH_BLOCKS,
-                lift, glow, shownIgnition, speed / FULL_TRAIL_SPEED);
-        cube.setMarker((playerX - anchorX) / ROOM_FLOOR_HALF_BLOCKS,
-                (playerZ - anchorZ) / ROOM_FLOOR_HALF_BLOCKS, !dead, ColorPalette.SLIDER_PLAYER);
+                lift, health, shownIgnition, speed / FULL_TRAIL_SPEED, travelU, travelV);
 
-        RGBColor rune = runeColor.lerp(criticalColor, shownCritical);
+        // Straight from one to the other. Blending blue into red goes through a
+        // washed-out lavender, and the wave thrown out at the same moment
+        // covers the change anyway.
+        RGBColor rune = critical ? criticalColor : runeColor;
         PatternContext ctx = new PatternContext(grid, null, stoneColor, rune, 0, PatternParams.EMPTY);
         return cube.render(ctx, nowMillis);
     }
