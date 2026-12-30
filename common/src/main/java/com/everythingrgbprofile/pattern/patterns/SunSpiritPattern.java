@@ -7,490 +7,378 @@ import com.everythingrgbprofile.pattern.LightBudget;
 import com.everythingrgbprofile.pattern.Pattern;
 import com.everythingrgbprofile.pattern.PatternContext;
 
-import java.util.List;
 import java.util.Map;
 
 /**
- * A burning sun flying round its room, seen from above: the fire it leaves on
- * the floor, the crystals it throws, and a gold-and-blue fight between the two.
+ * The Aether's Sun Spirit as a sunrise: the bottom of the board is the horizon,
+ * and an enormous sun with a pair of dark eyes glowers over it, rays fanning
+ * out to both ends.
  *
- * <p>Built for the Aether's Sun Spirit, and drawn as a map of its boss room
- * with north at the top for the same reasons as {@link SliderCubePattern}: the
- * board is the room, so where things are on the keys is where they are in the
- * world. The Slider is a square because it is a block. This is round, with
- * rays, because it is a sun.
+ * <h2>Why this is not its room</h2>
+ * An earlier version drew the boss room from above with a small sun flying
+ * round it, the way {@link SliderCubePattern} does. That suits the Slider,
+ * whose whole fight is where it slides. Where the Sun Spirit is floating hardly
+ * matters. What matters is a loop: wait for an ice crystal, knock it back, and
+ * hit the thing while it is frozen. So the board shows the loop:
  *
- * <h2>Everything on the floor is real</h2>
- * The embers are the room's actual fire blocks, and the motes are the actual
- * crystals, positioned where the game has them. Nothing here is decoration
- * standing in for the fight — including the four fires in the corners, which
- * are the room's eternal netherrack fires, found the same way as the ones the
- * spirit sets. That matters most for the ice crystals: the only way to hurt
- * the Sun Spirit is to find one and knock it back, so the ice mote is drawn
- * brighter than anything else on the board.
- *
- * <h2>The frozen window</h2>
- * An ice crystal freezes the spirit for 175 ticks, and that is the only time
- * anything else hurts it. Frozen, the sun turns the colour of ice, its rays
- * stop turning, and a ring around it runs down the time left. The ring is an
- * arc that shrinks clockwise from the top, like a clock hand sweeping back to
- * noon, because an arc's length is readable at a glance where a brightness
- * fading out is not.
- *
- * <h2>Health</h2>
- * The sun shrinks as it is hurt. Its texture never changes with health, so
- * there is no in-game tell to copy; size is used because a smaller sun is the
- * one reading of "weaker" that needs no explaining.
+ * <ul>
+ *   <li><b>Asleep</b>: a glow under the horizon.</li>
+ *   <li><b>Waking</b>: sunrise.</li>
+ *   <li><b>Fire crystals</b>: a fireball flung out along the rays.</li>
+ *   <li><b>Ice crystals</b>: a shard hanging in a top corner for as long as the
+ *       real one flies. It flashes white when it is close enough to hit.</li>
+ *   <li><b>Knocked back</b>: the shard streaks into the sun.</li>
+ *   <li><b>Frozen</b>: the sun and the whole sky turn to ice, and the ice melts
+ *       from both ends inward. When it reaches the sun, time is up. That is a
+ *       countdown as long as the keyboard.</li>
+ *   <li><b>Health</b>: how high the sun stands.</li>
+ *   <li><b>Death</b>: sunset, and the night it leaves behind.</li>
+ * </ul>
  */
 public final class SunSpiritPattern implements Pattern {
 
-    /**
-     * Half the room's floor in blocks, which a room coordinate of 1 stands
-     * for. The gold dungeon's boss room is 21 blocks square inside its walls.
-     */
-    public static final double ROOM_HALF_BLOCKS = 10.5;
+    /** How many ice crystals can be shown at once: two in each top corner. */
+    public static final int ICE_SLOTS = 4;
 
-    /** Sun radius in key widths at no health and at full, so it shrinks by a third over the fight. */
-    private static final double SUN_RADIUS_MIN_KEYS = 1.6;
-    private static final double SUN_RADIUS_MAX_KEYS = 2.3;
-    /** How far past the body the corona's rays reach. */
-    private static final double CORONA_KEYS = 1.6;
-    /** Number of rays, as the multiplier on the angle: cos(4θ) has eight peaks. */
-    private static final int RAY_LOBES = 4;
-    /**
-     * How sharp each ray is; higher is thinner. Kept low: eight rays round a
-     * sun a few keys across are only a couple of keys apart at their tips, and
-     * rays thin enough to look like rays on a screen fall between the LEDs.
-     */
-    private static final double RAY_SHARPNESS = 4.0;
-    /** Radians per second the corona turns while it burns. */
-    private static final double SPIN_RATE = 0.45;
+    // Sizes are in key widths, with x measured out from the middle of the
+    // board and y down from the top row. Rows sit at 0, 1.5, 2.5, 3.5, 4.5 and
+    // 5.5. Widths scale with the board; rows do not.
 
-    private static final double EMBER_RADIUS_KEYS = 0.75;
-    private static final double FIRE_CRYSTAL_RADIUS_KEYS = 0.7;
-    private static final double ICE_CRYSTAL_RADIUS_KEYS = 1.0;
-    private static final double MARKER_RADIUS_KEYS = 0.95;
-    /** Where the countdown ring sits beyond the sun's edge, and how thick it is. */
-    private static final double FROST_RING_GAP_KEYS = 1.0;
-    private static final double FROST_RING_HALF_WIDTH_KEYS = 0.45;
-    /** Blocks per second above which a knocked-back ice crystal draws a streak behind it. */
-    private static final double STREAK_SPEED = 20.0;
+    private static final double FULL_WIDTH_KEYS = 21.5;
+    private static final double FULL_HEIGHT_KEYS = 5.5;
+
+    private static final double SUN_RADIUS = 4.3;
+    private static final double MIN_SUN_SCALE = 0.8;
+    /** Row of the sun's centre: high at full health, low at none, and below the board asleep. */
+    private static final double HEIGHT_FULL = 4.4;
+    private static final double HEIGHT_DYING = 6.4;
+    private static final double HEIGHT_ASLEEP = 9.2;
+    /** The eyes: how far apart, how far above the sun's centre, and their half-size. */
+    private static final double EYE_X = 1.75, EYE_UP = 0.95;
+    private static final double EYE_HALF_WIDTH = 0.8, EYE_HALF_HEIGHT = 0.65;
+
+    private static final int RAYS = 10;
+    private static final double RAY_SHARPNESS = 2.2;
+    /** Radians per second the fan of rays turns while it burns. */
+    private static final double SPIN_RATE = 0.7;
+    /** Stretches angles vertically, or on a board this flat every ray would run along the rows. */
+    private static final double RAY_STRETCH = 1.8;
+
+    /** Where fireballs go, in turn, as a fraction of the half-board and a row. */
+    private static final double[][] SHOTS = {{-1.1, 1.0}, {1.1, 0.2}, {-0.6, -1.5}, {1.1, 2.2}, {-1.1, 2.6}, {0.6, -1.5}};
+    /** Where each ice shard hangs. */
+    private static final double[] SLOT_X = {-9.3, 9.3, -6.6, 6.6};
+    private static final double SLOT_Y = 1.0;
 
     private static final double AWAKEN_MILLIS = 1100;
-    private static final double SHOT_MILLIS = 300;
-    private static final double ICE_SHOT_MILLIS = 700;
-    private static final double FREEZE_MILLIS = 800;
-    private static final double THAW_MILLIS = 650;
+    private static final double SHOT_MILLIS = 480;
+    private static final double ICE_SHOT_MILLIS = 600;
+    private static final double KNOCK_MILLIS = 260;
+    private static final double FREEZE_MILLIS = 700;
+    private static final double THAW_MILLIS = 700;
     private static final double HURT_MILLIS = 200;
-    private static final double SUNSET_MILLIS = 2800;
+    private static final double SUNSET_MILLIS = 2600;
 
-    /** Room coordinates are -1 to 1 on each axis; the board's edges are the room's walls. */
-    private volatile double sunU = 0;
-    private volatile double sunV = 0;
-    /** 0 dead to 1 full health. */
-    private volatile double health = 1.0;
-    /** 0 asleep to 1 awake. */
-    private volatile double ignition = 0;
-    /** 0 burning to 1 frozen solid. */
-    private volatile double frost = 0;
-    /** The fraction of the freeze still to run, 1 at the moment it froze. */
-    private volatile double frostRemaining = 0;
-    private volatile boolean sunVisible = true;
+    private static final long NEVER = Long.MIN_VALUE;
 
-    private volatile double[] fireU = new double[0];
-    private volatile double[] fireV = new double[0];
-    private volatile double[] crystalU = new double[0];
-    private volatile double[] crystalV = new double[0];
-    private volatile boolean[] crystalIce = new boolean[0];
-    /** Per crystal: its streak direction in room units per second, zero for none. */
-    private volatile double[] crystalVU = new double[0];
-    private volatile double[] crystalVV = new double[0];
+    // Written and read on the SDK worker thread, as everything the effect
+    // passes down is.
+    private double health = 1, ignition, frost, frostRemaining;
+    private RGBColor iceColor = RGBColor.WHITE;
+    private RGBColor duskColor = RGBColor.BLACK;
 
-    private volatile double markerU = 0;
-    private volatile double markerV = 0;
-    private volatile boolean markerVisible = false;
-    private volatile RGBColor markerColor = RGBColor.WHITE;
-    private volatile RGBColor duskColor = RGBColor.BLACK;
-    private volatile RGBColor iceColor = RGBColor.WHITE;
+    private final boolean[] icePresent = new boolean[ICE_SLOTS];
+    private final double[] iceNear = new double[ICE_SLOTS];
+    private final long[] iceFiredAt = new long[ICE_SLOTS];
+    private final long[] knockedAt = new long[ICE_SLOTS];
 
-    private volatile long awakenedAtMillis = Long.MIN_VALUE;
-    private volatile long firedAtMillis = Long.MIN_VALUE;
-    private volatile long iceFiredAtMillis = Long.MIN_VALUE;
-    private volatile long frozeAtMillis = Long.MIN_VALUE;
-    private volatile long thawedAtMillis = Long.MIN_VALUE;
-    private volatile long hurtAtMillis = Long.MIN_VALUE;
-    private volatile long sunsetAtMillis = Long.MIN_VALUE;
+    private long awakenedAt, firedAt, frozeAt, thawedAt, hurtAt, sunsetAt;
+    private int shots = 0;
 
-    // Render-thread only.
+    /** Accumulated, so freezing can stop the rays where they are. */
     private double spin = 0;
-    private long lastRenderMillis = Long.MIN_VALUE;
-    private double lastSunX = 0.5;
-    private double lastSunY = 0.5;
+    private long lastRenderMillis;
 
-    /**
-     * @param u        -1 at the west wall to 1 at the east
-     * @param v        -1 at the north wall to 1 at the south
-     * @param health   0 to 1
-     * @param ignition 0 asleep to 1 awake
-     * @param frost    0 burning to 1 frozen
-     * @param frostRemaining how much of the freeze is left, 0 to 1
-     */
-    public void setSun(double u, double v, double health, double ignition, double frost, double frostRemaining) {
-        this.sunU = clamp(u, -1, 1);
-        this.sunV = clamp(v, -1, 1);
-        this.health = clamp(health, 0, 1);
-        this.ignition = clamp(ignition, 0, 1);
-        this.frost = clamp(frost, 0, 1);
-        this.frostRemaining = clamp(frostRemaining, 0, 1);
-    }
-
-    /** Fire blocks on the floor, in room coordinates. The arrays are kept, not copied. */
-    public void setFires(double[] u, double[] v) {
-        if (u == null || v == null || u.length != v.length) return;
-        this.fireU = u;
-        this.fireV = v;
+    public SunSpiritPattern() {
+        reset();
     }
 
     /**
-     * Crystals in flight, in room coordinates. The arrays are kept, not
-     * copied, and must all be the same length.
-     *
-     * @param vu streak velocity east-west in room units per second
-     * @param vv streak velocity north-south
+     * @param health         0 to 1
+     * @param ignition       0 asleep to 1 awake
+     * @param frost          0 burning to 1 frozen solid
+     * @param frostRemaining share of the freeze still to run
      */
-    public void setCrystals(double[] u, double[] v, boolean[] ice, double[] vu, double[] vv) {
-        if (u == null || v == null || ice == null || vu == null || vv == null) return;
-        int n = u.length;
-        if (v.length != n || ice.length != n || vu.length != n || vv.length != n) return;
-        this.crystalU = u;
-        this.crystalV = v;
-        this.crystalIce = ice;
-        this.crystalVU = vu;
-        this.crystalVV = vv;
-    }
-
-    public void setMarker(double u, double v, boolean visible, RGBColor color) {
-        this.markerU = clamp(u, -1, 1);
-        this.markerV = clamp(v, -1, 1);
-        this.markerVisible = visible;
-        if (color != null) this.markerColor = color;
-    }
-
-    public void setDuskColor(RGBColor dusk) {
-        if (dusk != null) this.duskColor = dusk;
+    public void setSun(double health, double ignition, double frost, double frostRemaining) {
+        this.health = clamp(health);
+        this.ignition = clamp(ignition);
+        this.frost = clamp(frost);
+        this.frostRemaining = clamp(frostRemaining);
     }
 
     public void setIceColor(RGBColor ice) {
         if (ice != null) this.iceColor = ice;
     }
 
-    /** The fight started. */
+    public void setDuskColor(RGBColor dusk) {
+        if (dusk != null) this.duskColor = dusk;
+    }
+
+    /**
+     * An ice crystal in the air.
+     *
+     * @param near 0 out of reach to 1 close enough to hit
+     */
+    public void setIce(int slot, double near) {
+        icePresent[slot] = true;
+        iceNear[slot] = clamp(near);
+    }
+
+    public void clearIce(int slot) {
+        icePresent[slot] = false;
+    }
+
     public void awaken(long nowMillis) {
-        this.awakenedAtMillis = nowMillis;
+        awakenedAt = nowMillis;
     }
 
-    /** A fire crystal left it. */
+    /** It threw a fire crystal. */
     public void fired(long nowMillis) {
-        this.firedAtMillis = nowMillis;
+        firedAt = nowMillis;
+        shots++;
     }
 
-    /** An ice crystal left it: the one to go and find. */
-    public void firedIce(long nowMillis) {
-        this.iceFiredAtMillis = nowMillis;
+    /** It threw an ice crystal, which flies out to its slot and stays there. */
+    public void firedIce(int slot, long nowMillis) {
+        iceFiredAt[slot] = nowMillis;
+    }
+
+    /** The ice crystal in this slot was hit. */
+    public void knocked(int slot, long nowMillis) {
+        knockedAt[slot] = nowMillis;
     }
 
     public void froze(long nowMillis) {
-        this.frozeAtMillis = nowMillis;
+        frozeAt = nowMillis;
     }
 
     public void thawed(long nowMillis) {
-        this.thawedAtMillis = nowMillis;
+        thawedAt = nowMillis;
     }
 
     public void hurt(long nowMillis) {
-        this.hurtAtMillis = nowMillis;
+        hurtAt = nowMillis;
     }
 
-    /** It died, and the Aether's eternal day with it. */
     public void sunset(long nowMillis) {
-        this.sunVisible = false;
-        this.sunsetAtMillis = nowMillis;
+        sunsetAt = nowMillis;
     }
 
-    /** A living spirit again after a death. */
+    /** A living spirit again after a sunset. */
     public void restore() {
-        this.sunVisible = true;
+        sunsetAt = NEVER;
     }
 
     /** Forgets everything in flight, for a spirit seen for the first time. */
     public void reset() {
-        awakenedAtMillis = Long.MIN_VALUE;
-        firedAtMillis = Long.MIN_VALUE;
-        iceFiredAtMillis = Long.MIN_VALUE;
-        frozeAtMillis = Long.MIN_VALUE;
-        thawedAtMillis = Long.MIN_VALUE;
-        hurtAtMillis = Long.MIN_VALUE;
-        sunsetAtMillis = Long.MIN_VALUE;
-        sunVisible = true;
-        fireU = new double[0];
-        fireV = new double[0];
-        crystalU = new double[0];
-        crystalV = new double[0];
-        crystalIce = new boolean[0];
-        crystalVU = new double[0];
-        crystalVV = new double[0];
+        awakenedAt = firedAt = frozeAt = thawedAt = hurtAt = sunsetAt = lastRenderMillis = NEVER;
+        java.util.Arrays.fill(icePresent, false);
+        java.util.Arrays.fill(iceFiredAt, NEVER);
+        java.util.Arrays.fill(knockedAt, NEVER);
     }
 
     @Override
-    public Map<KeyGrid.LedRef, LayerPixel> render(PatternContext ctx, long elapsedMillis) {
+    public Map<KeyGrid.LedRef, LayerPixel> render(PatternContext ctx, long now) {
         KeyGrid grid = ctx.grid();
-        List<KeyGrid.LedPosition> keys = grid.allKeys();
-        double aspect = Math.max(0.05, grid.aspectRatio());
-        double keyX = Math.max(1e-4, grid.keyWidthNormalised());
-        double keyY = keyX / aspect;
-        double seconds = elapsedMillis / 1000.0;
+        double widthKeys = 1.0 / Math.max(1e-4, grid.keyWidthNormalised());
+        double half = widthKeys / 2;
+        double sx = widthKeys / FULL_WIDTH_KEYS;
+        double radius = SUN_RADIUS * Math.max(MIN_SUN_SCALE, Math.min(1, sx));
+        double seconds = now / 1000.0;
 
-        // A context carries two colours and this needs three, so ice comes in
-        // through its own setter.
+        // Ice and dusk come in through setters; a context only carries two.
         RGBColor sun = ctx.baseColor();
         RGBColor flame = ctx.resolvedAccentColor();
         RGBColor ice = iceColor;
 
-        // The corona turns by accumulated angle rather than a function of the
-        // clock, so it can slow to a stop as it freezes and pick up again from
-        // where it stopped instead of jumping.
-        if (lastRenderMillis != Long.MIN_VALUE && elapsedMillis >= lastRenderMillis) {
-            double dt = Math.min(0.25, (elapsedMillis - lastRenderMillis) / 1000.0);
-            spin += dt * SPIN_RATE * (1 - frost) * (0.3 + 0.7 * ignition);
+        if (lastRenderMillis != NEVER && now > lastRenderMillis) {
+            double dt = Math.min(0.25, (now - lastRenderMillis) / 1000.0);
+            spin = (spin + SPIN_RATE * (1 - frost) * dt) % (2 * Math.PI);
         }
-        lastRenderMillis = elapsedMillis;
+        lastRenderMillis = now;
 
-        double sx = 0.5 + sunU * 0.5;
-        double sy = 0.5 + sunV * 0.5;
-        if (sunVisible) {
-            lastSunX = sx;
-            lastSunY = sy;
-        }
+        double set = sunsetAt == NEVER ? 0 : progress(sunsetAt, now, SUNSET_MILLIS);
+        double alive = 1 - set;
+        double cy = mix(HEIGHT_ASLEEP, mix(HEIGHT_DYING, HEIGHT_FULL, health), ignition)
+                + 0.2 * Math.sin(2 * Math.PI * 0.2 * seconds) * ignition * (1 - frost);
+        // Slow at first, then gone, as sunsets are.
+        cy = mix(cy, HEIGHT_ASLEEP + 2, clamp(set / 0.8) * clamp(set / 0.8));
+        double hurt = decay(hurtAt, now, HURT_MILLIS);
+        double awaken = decay(awakenedAt, now, AWAKEN_MILLIS);
+        double breath = 0.5 + 0.5 * Math.sin(2 * Math.PI * 0.2 * seconds);
+
+        // The ice reaches this far out from the middle. It stops at the sun's
+        // edge rather than its centre, so no part of the count is hidden
+        // behind the sun.
+        double iceEdge = mix(radius, half + 1, frostRemaining);
 
         LightBudget budget = new LightBudget();
+        for (KeyGrid.LedPosition key : grid.allKeys()) {
+            double x = (key.x() - 0.5) * widthKeys;
+            double y = key.y() * FULL_HEIGHT_KEYS;
+            double noise = hash(key.ref());
+            double d = Math.hypot(x, y - cy);
 
-        // --- the room ------------------------------------------------------
-        // Hellfire stone lit from below: a low red glow that breathes a little
-        // key by key, cooler while the spirit is frozen and darker before the
-        // fight starts.
-        RGBColor floor = flame.lerp(ice, 0.35 * frost);
-        double floorLevel = (0.05 + 0.04 * ignition) * (1 - 0.3 * frost);
-        for (KeyGrid.LedPosition key : keys) {
-            double shimmer = 0.8 + 0.2 * Math.sin(2 * Math.PI * (0.35 * seconds + hash(key.ref()) * 5.0));
-            budget.add(key.ref(), floor, floorLevel * shimmer);
-        }
+            double disc = coverage(d - radius);
+            double eyes = eye(Math.abs(x) - EYE_X * radius / SUN_RADIUS, y - (cy - EYE_UP)) * clamp(ignition * 2 - 1);
+            double iced = frost * coverage(Math.abs(x) - iceEdge);
 
-        // --- fire on the floor --------------------------------------------
-        // Fire on the floor, the fire crystals and the sun are all orange, and
-        // the sun has to win. So there is a ladder: embers are the dimmest and
-        // reddest, fire crystals are small and brighter, and only the sun gets
-        // yellow and white. An earlier version gave all three much the same
-        // orange at much the same strength, and in a busy fight the sun was
-        // just one more orange shape among a dozen.
-        double[] fu = fireU;
-        double[] fv = fireV;
-        RGBColor emberColor = flame;
-        for (int i = 0; i < fu.length; i++) {
-            double ex = 0.5 + fu[i] * 0.5;
-            double ey = 0.5 + fv[i] * 0.5;
-            // Each fire flickers on its own two rates, keyed by where it is,
-            // so a row of them never pulses in step.
-            double phase = fu[i] * 13.1 + fv[i] * 7.7;
-            double flicker = 0.65 + 0.2 * Math.sin(seconds * 9.0 + phase) + 0.15 * Math.sin(seconds * 23.0 + phase * 2.3);
-            for (KeyGrid.LedPosition key : keys) {
-                double e = Math.hypot((key.x() - ex) / keyX, (key.y() - ey) / keyY);
-                if (e >= EMBER_RADIUS_KEYS) continue;
-                double f = 1 - e / EMBER_RADIUS_KEYS;
-                budget.add(key.ref(), emberColor, f * flicker * 0.6);
+            // --- the sky ---------------------------------------------------
+            double beyond = Math.max(0, d - radius);
+            double angle = Math.atan2(x, (cy - y) * RAY_STRETCH);
+            double ray = Math.pow(0.5 + 0.5 * Math.cos(RAYS * angle - spin * RAYS / 4), RAY_SHARPNESS);
+            double reach = Math.max(0, 1 - beyond / (half * 1.15));
+            // An ice shard hides the sky behind it, or its flash comes out as
+            // mud over the orange. It goes with the sun when the sun sets.
+            double shards = 0;
+            for (int i = 0; i < ICE_SLOTS; i++) shards = Math.max(shards, shard(i, x, y, sx, now));
+            shards *= clamp(1 - 3 * set);
+            double sky = (1 - disc) * (1 - shards);
+            // Glow hugging the sun, then rays on out to the ends of the board.
+            double corona = Math.max(0, 1 - beyond / 1.8);
+            double burning = (0.05 + 0.4 * corona * corona + 0.6 * ray * reach) * ignition * (1 + 0.5 * awaken);
+            RGBColor rayColor = flame.lerp(sun, 0.55 * reach * ray);
+            budget.add(key.ref(), rayColor, burning * sky * (1 - iced) * (1 - 0.6 * frost) * alive);
+
+            // Asleep: only a glow along the horizon, strongest in the middle.
+            double dawn = Math.max(0, 1 - Math.hypot(x / (half * 0.8), (FULL_HEIGHT_KEYS - y) / 3.0));
+            budget.add(key.ref(), flame, dawn * mix(0.35, 0.6, breath) * (1 - ignition) * alive);
+
+            // Frozen: the rays stop dead as ice, and the sky between them
+            // glitters. The melting edge is the brightest line in it.
+            if (iced > 0) {
+                double glitter = Math.pow(0.5 + 0.5 * Math.sin(2 * Math.PI * (0.35 * seconds + noise * 7)), 6);
+                double edge = Math.max(0, 1 - Math.abs(Math.abs(x) - iceEdge + 0.5));
+                budget.add(key.ref(), ice.lerp(RGBColor.WHITE, 0.45 * edge + 0.3 * glitter),
+                        (0.26 + 0.24 * ray + 0.25 * glitter + 0.6 * edge) * iced * sky);
             }
-        }
 
-        // --- crystals -----------------------------------------------------
-        double[] cu = crystalU;
-        double[] cv = crystalV;
-        boolean[] ci = crystalIce;
-        double[] cvu = crystalVU;
-        double[] cvv = crystalVV;
-        int crystals = Math.min(cu.length, Math.min(cv.length, Math.min(ci.length, Math.min(cvu.length, cvv.length))));
-        for (int i = 0; i < crystals; i++) {
-            boolean isIce = ci[i];
-            double radius = isIce ? ICE_CRYSTAL_RADIUS_KEYS : FIRE_CRYSTAL_RADIUS_KEYS;
-            RGBColor color = isIce ? ice.lightened(0.15) : flame.lerp(sun, 0.25);
-            // The ice crystal sparkles, faster and brighter than anything else
-            // moving on the board, because it is the one thing in the room the
-            // player has to go and find.
-            double level = isIce
-                    ? 2.2 * (0.8 + 0.2 * Math.sin(seconds * 12.0 + i))
-                    : 0.95 * (0.8 + 0.2 * Math.sin(seconds * 17.0 + i * 1.7));
-            // A crystal knocked back at the spirit is fast enough to cross the
-            // room in a few ticks, so it draws as a streak along its path.
-            double speedRoom = Math.hypot(cvu[i], cvv[i]);
-            int trail = isIce && speedRoom * ROOM_HALF_BLOCKS > STREAK_SPEED ? 3 : 0;
-            for (int t = 0; t <= trail; t++) {
-                double back = t * 0.05;
-                double px = 0.5 + (cu[i] - cvu[i] * back) * 0.5;
-                double py = 0.5 + (cv[i] - cvv[i] * back) * 0.5;
-                double fade = 1.0 - t * 0.28;
-                for (KeyGrid.LedPosition key : keys) {
-                    double e = Math.hypot((key.x() - px) / keyX, (key.y() - py) / keyY);
-                    if (e >= radius) continue;
-                    // A rounder falloff for ice, so a crystal sitting between
-                    // two keys still lights both of them brightly instead of
-                    // leaving two dim blue keys that read as nothing.
-                    double f = isIce ? Math.sqrt(1 - e / radius) : 1 - e / radius;
-                    budget.add(key.ref(), color, f * level * fade);
-                }
+            // --- fire along the ground -------------------------------------
+            double lick = 0.55 + 0.45 * Math.sin(2 * Math.PI * (1.3 * seconds + noise * 3))
+                    * Math.sin(2 * Math.PI * (0.7 * seconds - x * 0.13));
+            double ground = clamp((y - 4.0) / 1.5) * lick;
+            budget.add(key.ref(), flame, 0.6 * ground * sky * ignition * (1 - frost) * alive);
+
+            // --- the sun ---------------------------------------------------
+            double boil = 0.92 + 0.08 * Math.sin(2 * Math.PI * (0.6 * seconds + noise * 4));
+            double core = clamp(1 - d / radius);
+            RGBColor burn = flame.lerp(sun, clamp(0.45 + 1.6 * core)).lerp(flame, 0.8 * set);
+            RGBColor body = burn.lerp(ice.lerp(RGBColor.WHITE, 0.35 * core), frost).lerp(RGBColor.WHITE, 0.85 * hurt);
+            budget.add(key.ref(), body, disc * (1 - eyes) * boil);
+            budget.add(key.ref(), frost > 0.5 ? ice : flame, disc * eyes * 0.1);
+
+            // --- what it throws --------------------------------------------
+            double shot = firedAt == NEVER ? 1 : progress(firedAt, now, SHOT_MILLIS);
+            if (shot < 1) {
+                double[] to = SHOTS[Math.floorMod(shots, SHOTS.length)];
+                double ball = streak(x, y, 0, cy - 1, to[0] * half, to[1], shot, 0.3);
+                budget.add(key.ref(), flame.lerp(RGBColor.WHITE, 0.35 * ball), 1.4 * ball);
             }
-        }
-
-        // --- the sun ------------------------------------------------------
-        double radius = SUN_RADIUS_MIN_KEYS + (SUN_RADIUS_MAX_KEYS - SUN_RADIUS_MIN_KEYS) * health;
-        double sunsetT = progress(sunsetAtMillis, elapsedMillis, SUNSET_MILLIS);
-        if (sunVisible || sunsetT < 0.6) {
-            if (!sunVisible) radius *= 1 - sunsetT / 0.6;
-            double hurt = decay(hurtAtMillis, elapsedMillis, HURT_MILLIS);
-            double shot = decay(firedAtMillis, elapsedMillis, SHOT_MILLIS);
-            double breathe = 0.5 + 0.5 * Math.sin(2 * Math.PI * 0.3 * seconds);
-            // Asleep it is a dim, slow ember of itself; awake it is a sun.
-            double body = (0.45 + 0.55 * ignition + 0.08 * breathe * (1 - ignition)) * (1 + 0.35 * shot);
-            RGBColor bodyColor = sun.lerp(ice, frost);
-            RGBColor coreColor = bodyColor.lightened(0.65 - 0.25 * frost);
-            RGBColor rayColor = flame.lerp(sun, 0.35).lerp(ice.lightened(0.3), frost);
-            double corona = CORONA_KEYS * (0.45 + 0.55 * ignition) * (1 - 0.55 * frost);
-            for (KeyGrid.LedPosition key : keys) {
-                double dx = (key.x() - lastSunX) / keyX;
-                double dy = (key.y() - lastSunY) / keyY;
-                double e = Math.hypot(dx, dy);
-                if (e > radius + corona) continue;
-
-                if (e < radius) {
-                    double r = e / radius;
-                    double f = 1 - r * r;
-                    budget.add(key.ref(), bodyColor, (0.35 + 1.0 * f) * body);
-                    // The white-hot middle.
-                    if (r < 0.6) budget.add(key.ref(), coreColor, (1 - r / 0.6) * 1.3 * body);
-                    if (hurt > 0) budget.add(key.ref(), RGBColor.WHITE, f * hurt * 0.9);
+            for (int i = 0; i < ICE_SLOTS; i++) {
+                double slotX = SLOT_X[i] * sx;
+                double thrown = iceFiredAt[i] == NEVER ? 1 : progress(iceFiredAt[i], now, ICE_SHOT_MILLIS);
+                if (thrown < 1) {
+                    budget.add(key.ref(), ice.lerp(RGBColor.WHITE, 0.3),
+                            1.4 * streak(x, y, 0, cy - 1, slotX, SLOT_Y, thrown, 0.35));
+                } else if (icePresent[i] && shards > 0) {
+                    // Pulses slowly out of reach, and flashes hard white in
+                    // it. That flash is the cue to swing.
+                    double near = iceNear[i];
+                    double pulse = mix(0.8 + 0.2 * Math.sin(2 * Math.PI * 0.6 * seconds),
+                            Math.sin(2 * Math.PI * 5 * seconds) > 0 ? 1 : 0.35, near > 0.5 ? 1 : 0);
+                    budget.add(key.ref(), ice.lerp(RGBColor.WHITE, 0.15 + 0.7 * near), 1.5 * Math.min(shards, shard(i, x, y, sx, now)) * pulse);
                 }
-                if (e > radius * 0.7 && corona > 0.01) {
-                    double theta = Math.atan2(dy, dx);
-                    double ray = Math.pow(Math.max(0, Math.cos(RAY_LOBES * (theta - spin))), RAY_SHARPNESS);
-                    // Flickering rides on the rays only while it burns; a
-                    // frozen corona holds still.
-                    double flicker = 0.75 + 0.25 * (1 - frost) * Math.sin(seconds * 9.0 + theta * 3.0);
-                    double t = (e - radius * 0.7) / (corona + radius * 0.3);
-                    double fall = Math.max(0, 1 - t);
-                    budget.add(key.ref(), rayColor, ray * Math.pow(fall, 1.2) * 1.6 * flicker * body);
-                    budget.add(key.ref(), rayColor, fall * fall * 0.3 * body);
+                double knock = knockedAt[i] == NEVER ? 1 : progress(knockedAt[i], now, KNOCK_MILLIS);
+                if (knock < 1) {
+                    budget.add(key.ref(), ice.lerp(RGBColor.WHITE, 0.6),
+                            1.8 * streak(x, y, slotX, SLOT_Y, 0, cy - 1, knock, 0.5));
                 }
             }
 
-            // --- the countdown ------------------------------------------
-            if (frost > 0.5 && frostRemaining > 0 && sunVisible) {
-                double ringR = radius + FROST_RING_GAP_KEYS;
-                // Nearly white rather than ice blue. While it is frozen the sun
-                // is blue and the ice crystals are blue, and an earlier version
-                // with a blue ring as well left a single blue cluster in which
-                // pieces of the ring read as crystals.
-                RGBColor ringColor = RGBColor.WHITE.lerp(ice, 0.2);
-                for (KeyGrid.LedPosition key : keys) {
-                    double dx = (key.x() - lastSunX) / keyX;
-                    double dy = (key.y() - lastSunY) / keyY;
-                    double off = Math.abs(Math.hypot(dx, dy) - ringR);
-                    if (off >= FROST_RING_HALF_WIDTH_KEYS * 1.6) continue;
-                    // Clockwise from the top, the way a clock reads.
-                    double around = Math.atan2(dx, -dy);
-                    if (around < 0) around += 2 * Math.PI;
-                    double left = frostRemaining * 2 * Math.PI;
-                    if (around > left) continue;
-                    double f = Math.max(0, 1 - off / (FROST_RING_HALF_WIDTH_KEYS * 1.6));
-                    budget.add(key.ref(), ringColor, f * 1.2 * (frost - 0.5) * 2);
-                }
+            // --- freezing and thawing --------------------------------------
+            budget.add(key.ref(), ice.lerp(RGBColor.WHITE, 0.6), 1.3 * ring(d, frozeAt, now, FREEZE_MILLIS, half));
+            budget.add(key.ref(), sun, 1.2 * ring(d, thawedAt, now, THAW_MILLIS, half));
+
+            // --- night -----------------------------------------------------
+            // Closes in from the ends as the sun goes, and is all that is left.
+            if (set > 0) {
+                double night = clamp(set * 2.2 - 0.8 + 0.6 * (Math.abs(x) / half - 0.5) - 0.12 * y);
+                double star = noise > 0.88 ? 0.5 + 0.5 * Math.sin(2 * Math.PI * (0.5 * seconds + noise * 40)) : 0;
+                budget.add(key.ref(), duskColor, 0.75 * night * sky);
+                budget.add(key.ref(), RGBColor.WHITE, 0.6 * star * clamp(night * 2 - 1) * sky);
             }
         }
-
-        // --- you ----------------------------------------------------------
-        if (markerVisible) {
-            double mx = 0.5 + markerU * 0.5;
-            double my = 0.5 + markerV * 0.5;
-            double pulse = 0.75 + 0.25 * Math.sin(2 * Math.PI * 1.1 * seconds);
-            for (KeyGrid.LedPosition key : keys) {
-                double e = Math.hypot((key.x() - mx) / keyX, (key.y() - my) / keyY);
-                if (e >= MARKER_RADIUS_KEYS) continue;
-                budget.add(key.ref(), markerColor, Math.sqrt(1 - e / MARKER_RADIUS_KEYS) * pulse * 1.8);
-            }
-        }
-
-        // --- rings from the spirit ----------------------------------------
-        // Waking, an ice crystal launched, freezing and thawing all throw a
-        // ring out from the sun in their own colour, so each reads as
-        // something the spirit did rather than as the board changing.
-        double reach = 1.0 / keyX;
-        ring(budget, keys, keyX, keyY, radius, reach, decay(awakenedAtMillis, elapsedMillis, AWAKEN_MILLIS), sun, 0.25, 1.0);
-        ring(budget, keys, keyX, keyY, radius, reach * 0.35, decay(iceFiredAtMillis, elapsedMillis, ICE_SHOT_MILLIS), ice.lightened(0.2), 0.0, 1.1);
-        ring(budget, keys, keyX, keyY, radius, reach, decay(frozeAtMillis, elapsedMillis, FREEZE_MILLIS), ice, 0.3, 1.1);
-        ring(budget, keys, keyX, keyY, radius, reach * 0.6, decay(thawedAtMillis, elapsedMillis, THAW_MILLIS), flame.lerp(sun, 0.5), 0.2, 1.0);
-
-        // --- sunset -------------------------------------------------------
-        // The spirit's death ends the Aether's eternal day, so it goes out as
-        // one: a white flash where it was, then the whole board burning down
-        // from gold through red into dusk.
-        if (sunsetT < 1) {
-            RGBColor wash = sunsetT < 0.35
-                    ? sun.lerp(flame, sunsetT / 0.35)
-                    : flame.lerp(duskColor, (sunsetT - 0.35) / 0.65);
-            double level = Math.min(1, sunsetT * 8) * (0.55 - 0.3 * sunsetT);
-            double flash = Math.max(0, 1 - sunsetT / 0.15);
-            for (KeyGrid.LedPosition key : keys) {
-                budget.add(key.ref(), wash, level);
-                if (flash > 0) {
-                    double e = Math.hypot((key.x() - lastSunX) / keyX, (key.y() - lastSunY) / keyY);
-                    if (e < SUN_RADIUS_MAX_KEYS + 1) budget.add(key.ref(), RGBColor.WHITE, flash * flash * 1.3);
-                }
-            }
-        }
-
         return budget.resolve();
     }
 
-    private void ring(LightBudget budget, List<KeyGrid.LedPosition> keys, double keyX, double keyY,
-                      double start, double reach, double strength, RGBColor color, double wash, double peak) {
-        if (strength <= 0) return;
-        double r = start + (1 - strength) * reach;
-        for (KeyGrid.LedPosition key : keys) {
-            double e = Math.hypot((key.x() - lastSunX) / keyX, (key.y() - lastSunY) / keyY);
-            double off = Math.abs(e - r);
-            double wave = off < 1.5 ? 1 - off / 1.5 : 0;
-            budget.add(key.ref(), color, strength * strength * (wash + peak * wave));
-        }
+    /** How much of a key the ice crystal in this slot covers, larger when it is close enough to hit. */
+    private double shard(int slot, double x, double y, double sx, long now) {
+        if (!icePresent[slot]) return 0;
+        if (iceFiredAt[slot] != NEVER && now - iceFiredAt[slot] < ICE_SHOT_MILLIS) return 0;
+        double d = Math.hypot((x - SLOT_X[slot] * sx) * 1.1, (y - SLOT_Y) * 0.9);
+        return coverage(d - mix(0.9, 1.6, iceNear[slot]));
     }
 
+    private static double eye(double x, double y) {
+        // Slanted, inner corner low, which is all it takes to look angry.
+        double slant = y + 0.35 * x;
+        return coverage(Math.max(Math.abs(x) - EYE_HALF_WIDTH, Math.abs(slant) - EYE_HALF_HEIGHT));
+    }
+
+    /** A bright head travelling between two points with a tail behind it, as long as {@code tail} of the trip. */
+    private static double streak(double x, double y, double fromX, double fromY, double toX, double toY,
+                                 double t, double tail) {
+        double dx = toX - fromX, dy = toY - fromY;
+        double lengthSq = Math.max(1e-6, dx * dx + dy * dy);
+        double along = ((x - fromX) * dx + (y - fromY) * dy) / lengthSq;
+        double nearest = Math.max(Math.max(0, t - tail), Math.min(t, along));
+        double off = Math.hypot(x - fromX - dx * nearest, y - fromY - dy * nearest);
+        double strength = 1 - 0.8 * (t - nearest) / tail;
+        return coverage(off - 0.7) * strength;
+    }
+
+    /** A ring leaving the sun and fading by the time it reaches the ends of the board. */
+    private static double ring(double d, long at, long now, double millis, double half) {
+        double left = decay(at, now, millis);
+        if (left <= 0) return 0;
+        return left * Math.max(0, 1 - Math.abs(d - (1 - left) * (half + 3)) / 2.2);
+    }
+
+    /** Signed distance to an edge, in keys, turned into how much of a key is covered. */
+    private static double coverage(double distance) {
+        return clamp(0.5 - distance);
+    }
+
+    /** 1 at the event, falling to 0 over its length. */
+    private static double decay(long at, long now, double millis) {
+        return at == NEVER || now < at ? 0 : 1 - progress(at, now, millis);
+    }
+
+    private static double progress(long at, long now, double millis) {
+        return clamp((now - at) / millis);
+    }
+
+    private static double mix(double a, double b, double t) {
+        return a + (b - a) * t;
+    }
+
+    private static double clamp(double v) {
+        return Math.max(0, Math.min(1, v));
+    }
+
+    /** A fixed 0 to 1 per key. */
     private static double hash(KeyGrid.LedRef ref) {
-        long h = (ref.luid() * 2654435761L) ^ (ref.deviceId() == null ? 0 : ref.deviceId().hashCode());
-        h ^= (h >>> 15);
-        h *= 0x2C1B3C6DL;
-        h ^= (h >>> 12);
-        return (h & 0xFFFF) / 65536.0;
-    }
-
-    /** 1 at the moment of the event falling to 0 over its length; 0 before and after. */
-    private static double decay(long sinceMillis, long nowMillis, double lengthMillis) {
-        if (sinceMillis == Long.MIN_VALUE) return 0;
-        double age = (nowMillis - sinceMillis) / lengthMillis;
-        return age < 0 || age >= 1 ? 0 : 1 - age;
-    }
-
-    /** How far through an event, 0 to 1, or 1 when there is none. */
-    private static double progress(long sinceMillis, long nowMillis, double lengthMillis) {
-        if (sinceMillis == Long.MIN_VALUE) return 1;
-        return clamp((nowMillis - sinceMillis) / lengthMillis, 0, 1);
-    }
-
-    private static double clamp(double value, double min, double max) {
-        return Math.max(min, Math.min(max, value));
+        double h = Math.sin(ref.luid() * 127.1 + 11.7) * 43758.5453;
+        return h - Math.floor(h);
     }
 }

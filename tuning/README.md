@@ -129,7 +129,7 @@ so a biome never shows boss controls and a boss never shows the painter.
   after what they are (`bone`, `eyes`, `powered` for the Wither) and get a
   third card when they have a third colour.
 - **Encounter**: stage, progress and loop controls for bosses and effects.
-  See [Bosses and effects](#bosses-and-effects).
+  See [Bosses, effects and menus](#bosses-effects-and-menus).
 - **Key painter**: only for [Paint your own](#paint-your-own).
 - **Keyboard**: **drive my real keyboard** puts the board on your real
   lighting while it's ticked. Every backend under `gradlew colorTuner`,
@@ -209,9 +209,9 @@ A portal profile that authors its own `gradient` ignores the colour sliders,
 because the mod ignores them too. The status line says so, so nobody spends
 ten minutes dragging a slider that does nothing.
 
-### Bosses and effects
+### Bosses, effects and menus
 
-Entries prefixed `[boss]` and `[effect]`. These aren't patterns. They're the
+Entries prefixed `[boss]`, `[effect]` and `[menu]`. These aren't patterns. They're the
 mod's real effect controllers, which are state machines that render their
 opening frame forever until something tells them what the game is doing. In
 game that's the event layer. Here it's a script per theme (in `BossThemes` and
@@ -269,26 +269,24 @@ What progress walks through, per boss:
 - **ender dragon**: the respawn ritual, then the fight cycling its five poses,
   then the death.
 - **slider**: asleep in the middle of its room, then woken and sliding round a
-  fixed route while a marker for you wanders about. Some moves end on a wall
+  fixed route. Some moves end on a wall
   and some stop short, because only the first kind lights the wall. Health
-  comes off in eight whole hits, the runes go critical at a quarter, and at the
+  comes off in eight whole hits, each opening the cracks further, the rune goes critical at a quarter, and at the
   end the cube breaks apart (a parked slider replays that).
-- **sun spirit**: asleep, then flying a circle at its real speed, throwing a
-  crystal every 2.5 seconds (every fifth one ice) that bounce off the walls,
-  leaving fire behind it and keeping the room's four corner fires lit. Once
-  every 20 seconds it freezes for the real 8.75, long enough to watch the
-  countdown ring run out. Then the sunset. Two things it doesn't do: knock an
-  ice crystal back, so the streak never shows, and burn fires out at vanilla's
-  random rate (each lasts six seconds here).
-- **valkyrie queen**: waiting on a throne against the north wall of a 24 by 20
-  room, then hunting a marker for you. She teleports to seven blocks from you
-  every nine seconds and closes in, jumping and lunging, and throws a thunder
-  crystal every twelve that homes by the crystal's own rule and becomes a bolt
-  when it runs out. Every other crystal gets hit when it drifts into reach,
-  which knocks it away and brings its bolt forward. Teleports and crystals come
-  round about twice as often as in game so you actually get to see them. Her
-  silver sits high on `white` on purpose, because she's silver; judge it
-  against the white of a hit landing rather than against zero.
+- **sun spirit**: asleep under the horizon, then up. It throws a crystal every
+  2.5 seconds, every fifth one ice, and the ice ones flash as they drift past a
+  wandering stand-in for you. Once every 20 seconds it freezes for the real
+  8.75, long enough to watch the ice melt all the way in. Then the sunset. The
+  one thing it doesn't do is knock an ice crystal back, so that streak never
+  shows.
+- **valkyrie queen**: waiting with her wings folded, then the fight. She
+  teleports every nine seconds, jumps and lunges in between, swings her sword
+  every 2.3, and throws a thunder crystal every twelve that becomes a bolt when
+  it runs out. Every other crystal gets hit when it drifts into reach, which
+  brings its bolt forward. Teleports and crystals come round about twice as
+  often as in game so you actually get to see them. Her silver sits high on
+  `white` on purpose, because she's silver; judge it against the white of a hit
+  landing rather than against zero.
 - **warden emergence** is a one-shot envelope, so progress scrubs through it
   like a transport control.
 
@@ -307,16 +305,32 @@ The other effects with colours in the TOML:
 | `[effect] rain` | `rainThunderstorm` | nothing |
 | `[effect] night moon` | `nightIndicator` | how far through the night it is |
 | `[effect] death blood` | `deathFlash` | nothing |
-| `[effect] warden presence` | `wardenEncounter` | nothing |
+| `[effect] warden` | `wardenEncounter` | the Warden's anger: calm with its tendrils twitching every few seconds, then agitated, then a sonic boom on repeat. The heartbeat keeps vanilla's rate for the anger throughout, every 2s calm down to every 0.5s furious. Cards are `sculk`, `heart` and `boom`; the glints over the wash stay on their shipped `presenceGlintColor` because the tuner has three cards |
 | `[effect] raid` | `raidWarning` | the Raid Omen counting down, then the raid with the horn every few seconds, then victory, then defeat |
 | `[effect] level up` | `progressionEffects` | nothing; it's a one-shot, replayed on a loop |
-| `[effect] menu vanilla` | `menuTheme` | nothing |
-
-Plus `[effect] menu sift`, `[effect] menu sulfur` and `[effect] menu icecave`
-on branches that have them; see [Version-bound entries](#version-bound-entries).
 
 Only the colours are live. Drop counts, drip intervals and panic thresholds
 are the shipped defaults, not read from your config.
+
+#### Menu themes
+
+The title-screen themes have their own **menus** category, one `[menu]` entry
+per `menuTheme.style` value, so `[menu] autumn` is what `style = "autumn"`
+shows. They run on the same machinery as the effects, and progress does
+nothing for any of them. All their colours live under `[menuTheme]`.
+
+| Entry | Colours | Since |
+| --- | --- | --- |
+| `[menu] vanilla` | `vanillaGrassColor`, `vanillaSkyColor` | always |
+| `[menu] sulfur` | `sulfurRockColor`, `sulfurPoolColor` | 26.2 |
+| `[menu] autumn` | `autumnLeafColor`, `autumnAccentColor` | 26.3 |
+| `[menu] icecave` | `iceCaveIceColor`, `iceCaveCrystalColor` | 26.4 |
+| `[menu] sift` | `siftMesaColor`, `siftSkyColor` | builds with `SiftPattern` |
+
+The version-bound ones only appear on branches that have them; see
+[Version-bound entries](#version-bound-entries). Autumn is a few leaves on a
+dark board, so `--check` sometimes warns that its one sampled frame lit no
+keys. That's expected.
 
 The mineshaft menu theme isn't in the list. It takes its colours once, when
 it's built, so recolouring it live would restart its drill and sparks on every
@@ -423,11 +437,13 @@ no `SulfurCavePattern` to draw them with. `GameVersion` reads
 `minecraft_version` from the checked-out branch's `gradle.properties` and keeps
 anything newer out of the list:
 
-- `[effect] menu sulfur`, the 26.2 title-screen theme (`sulfurRockColor` and
+- `[menu] sulfur`, the 26.2 title-screen theme (`sulfurRockColor` and
   `sulfurPoolColor` under `[menuTheme]`).
 - `minecraft:sulfur_caves`, and any biome drawn with `sulfur-cave`, even one
   sitting in a live config a 26.2 instance wrote.
-- From 26.4: `[effect] menu icecave` (`iceCaveIceColor` and
+- From 26.3: `[menu] autumn`, the dappled forest's falling leaves
+  (`autumnLeafColor` and `autumnAccentColor` under `[menuTheme]`).
+- From 26.4: `[menu] icecave` (`iceCaveIceColor` and
   `iceCaveCrystalColor` under `[menuTheme]`), and `minecraft:ice_caves` or
   anything drawn with `ice-cave`.
 
@@ -439,13 +455,22 @@ the entry stays out and the tuner prints a warning telling you to run
 `gradlew compileJava`. `--check` opens with the version it found and anything
 it hid. `-Dtuner.mcVersion=26.2` overrides the file.
 
-`[effect] menu sift` (`siftMesaColor` and `siftSkyColor` under `[menuTheme]`)
+A branch can carry content for a game version that isn't out yet: `main`
+holds the 26.4 ice caves while 26.4 itself can't be downloaded. Setting
+`minecraft_version=26.4` there would unlock the entries but break the build,
+because Loom can't find the game. Instead, the build stays on the released
+version and `tuner_mc_version=26.4` goes beside it. `GameVersion` prefers
+`tuner_mc_version` when it's present, and nothing else reads it. Delete it
+once `minecraft_version` catches up.
+
+`[menu] sift` (`siftMesaColor` and `siftSkyColor` under `[menuTheme]`)
 is looked up the same way but isn't tied to a game version. It shows up on any
 branch whose build has `SiftPattern` and is silently absent elsewhere.
 
 To add the next version-bound thing, put its pattern or biome in
 `GameVersion`'s tables and look its classes up through
-`GameVersion.required`, the way `EffectThemes` does for the sulfur menu.
+`GameVersion.required`, the way `EffectThemes.reflectiveMenu` does for the
+menu themes.
 
 ### Getting colours into the game
 

@@ -57,7 +57,7 @@ public final class EffectRegistry {
     // --- Tier 1: the base layer. Exactly one of these is visible at a time.
     public BiomeColorEffect biomeColor;
     public BossEncounterEffect bossEncounter;
-    public SustainedOverlayEffect wardenActive;
+    public WardenEffect wardenActive;
     public RaidEffect raid;
     public SustainedOverlayEffect menuTheme;
     public SustainedOverlayEffect deathState;
@@ -138,16 +138,22 @@ public final class EffectRegistry {
         // fully-lit Deep Dark with a black board carrying two near-black dots.
         // Walking in and out of its 24-block radius looked exactly like the
         // background randomly disappearing, because it was.
-        wardenActive = new SustainedOverlayEffect("warden_active", EffectTier.TIER1_OPAQUE_BASE, 11, null,
+        //
+        // The wash is only the bottom layer now. WardenEffect draws the
+        // Warden's heartbeat, its tendrils and its sonic boom into it, and
+        // owns the board as a scene, so the moon stands down while it runs.
+        // Survival warnings still draw — see EffectController#ambient.
+        wardenActive = new WardenEffect(11,
                 ShimmerTwinklePattern.wardenPresence(
                         RGBProfileConfig.WARDEN_ACTIVE_TWINKLE_COUNT.get(),
                         RGBProfileConfig.WARDEN_ACTIVE_TWINKLE_INTERVAL_MILLIS.get()),
-                RGBColor.fromHexOrDefault(RGBProfileConfig.WARDEN_PRESENCE_COLOR.get(), ColorPalette.SCULK_AMBIENT))
-                .withAccentColor(RGBColor.fromHexOrDefault(
-                        RGBProfileConfig.WARDEN_PRESENCE_GLINT_COLOR.get(), ColorPalette.SCULK_WARDEN_GLINT));
-        // Both of these own the board as a scene, so the moon stands down while
-        // they run. Survival warnings still draw — see EffectController#ambient.
-        wardenActive.withSuppressAmbientOverlays(true);
+                RGBColor.fromHexOrDefault(RGBProfileConfig.WARDEN_PRESENCE_COLOR.get(), ColorPalette.SCULK_AMBIENT),
+                RGBColor.fromHexOrDefault(
+                        RGBProfileConfig.WARDEN_PRESENCE_GLINT_COLOR.get(), ColorPalette.SCULK_WARDEN_GLINT),
+                RGBColor.fromHexOrDefault(RGBProfileConfig.WARDEN_HEART_COLOR.get(), ColorPalette.WARDEN_HEART),
+                RGBColor.fromHexOrDefault(
+                        RGBProfileConfig.WARDEN_SONIC_BOOM_COLOR.get(), ColorPalette.WARDEN_SONIC_BOOM));
+        wardenActive.setSuppressionFloor(RGBProfileConfig.WARDEN_EMERGENCE_SUPPRESSION_FLOOR.get());
         manager.register(wardenActive);
 
         raid = new RaidEffect(20);
