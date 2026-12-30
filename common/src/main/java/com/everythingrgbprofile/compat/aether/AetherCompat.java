@@ -21,18 +21,18 @@ import java.util.List;
  * its room gets drawn on the keys with the cube in it. See
  * {@code SliderEffect}.
  *
- * <p>The Sun Spirit gets the same treatment for a completely different reason:
- * its fight is a loop the board can genuinely help you with. It cannot be hurt
- * at all until one of its own ice crystals gets knocked back into it, and then
- * only during the few seconds it stays frozen. So where the ice crystal
- * currently is, and how much freeze is left on the clock, are the two things
- * worth putting in front of you. See {@code SunSpiritEffect}.
+ * <p>The Sun Spirit's fight is a loop the board can genuinely help you with. It
+ * cannot be hurt at all until one of its own ice crystals gets knocked back
+ * into it, and then only during the few seconds it stays frozen. So it is a sun
+ * over the bottom of the board, with a cue for when an ice crystal is close
+ * enough to hit and a sheet of ice that melts as the freeze runs out. See
+ * {@code SunSpiritEffect}.
  *
- * <p>The Valkyrie Queen rounds out the set. Her fight is entirely about where
- * she is and what is about to hit you: she teleports to your side, drops on
- * you out of her jumps, and throws thunder crystals that drift after you and
- * become lightning fifteen seconds later. All of that has a place in her room,
- * so her room gets drawn too. See {@code ValkyrieQueenEffect}.
+ * <p>The Valkyrie Queen teleports to your side, drops on you out of her jumps,
+ * and throws thunder crystals that become lightning fifteen seconds later. She
+ * is drawn face on, wings across the whole board. See
+ * {@code ValkyrieQueenEffect}. Neither of those two is a map: that only suits
+ * the Slider, whose fight really is about where it is.
  *
  * <p>This class exists to gate all of it, exactly the way
  * {@code TwilightForestCompat} does: each poll costs one boolean read when the
@@ -54,13 +54,6 @@ public final class AetherCompat {
     public static final String VALKYRIE_QUEEN_ID = "aether:valkyrie_queen";
     /** What the Valkyrie Queen throws. */
     public static final String THUNDER_CRYSTAL_ID = "aether:thunder_crystal";
-    /**
-     * The tail end of every block path the Silver Dungeon's walls are built
-     * out of: locked angelic stone, its light variant, and the two doorway
-     * blocks set into the walls. Matched by suffix so that all four of them
-     * count as wall without listing each one.
-     */
-    public static final String ANGELIC_STONE_SUFFIX = "angelic_stone";
 
     public static void logStatusIfPresent() {
         if (!ModCompatRegistry.isAetherLoaded()) return;
@@ -72,8 +65,8 @@ public final class AetherCompat {
                 "RGB Profile: the Aether detected — its dungeon bosses are covered by the 'c:bosses' "
                         + "tag it declares{}.",
                 rooms.isEmpty() ? ""
-                        : ", and " + String.join(", ", rooms) + " additionally get their boss rooms "
-                                + "drawn on the keys, with each boss where the real one is");
+                        : ", and " + String.join(", ", rooms) + " additionally get drawn "
+                                + "on the keys, each doing what the real one is doing");
     }
 
     private AetherCompat() {
