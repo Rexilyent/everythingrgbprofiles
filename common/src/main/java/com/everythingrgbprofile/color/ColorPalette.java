@@ -199,6 +199,14 @@ public final class ColorPalette {
     /** Naga head, and the eye on it. */
     public static final RGBColor NAGA_HIGHLIGHT = RGBColor.fromHex("#B6F04A");
 
+    // --- The Bumblezone -------------------------------------------------
+    /** A bee's yellow half. */
+    public static final RGBColor HIVE_BEE = RGBColor.fromHex("#FFD800");
+    /** Honey-tipped spikes. */
+    public static final RGBColor HIVE_HONEY = RGBColor.fromHex("#FF9A10");
+    /** Sugar-infused stone, off its texture and a little bluer, as plain grey reads as white. */
+    public static final RGBColor HIVE_STONE = RGBColor.fromHex("#6E78A0");
+
     // --- The Aether -----------------------------------------------------
     /**
      * The Slider's stone, and the dungeon floor underneath it. A cool grey

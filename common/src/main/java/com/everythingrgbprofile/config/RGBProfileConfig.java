@@ -491,8 +491,8 @@ public final class RGBProfileConfig {
                         "See aetherEnabled for what 'off' means in full. No-op if the mod isn't installed.")
                 .define("twilightForestEnabled", true);
         BUMBLEZONE_ENABLED = b.comment(
-                        "Master switch for everything this mod does for the Bumblezone, which is currently",
-                        "its portal effect -- the ring-shaped field it gets in place of the usual spiral,",
+                        "Master switch for everything this mod does for the Bumblezone: the scenes for",
+                        "its nine biomes, and its portal effect -- the ring-shaped field it gets in place of the usual spiral,",
                         "and the dwell that fires off its teleport screen rather than a portal block, since",
                         "it is entered by throwing an ender pearl at a beehive (or using certain items on",
                         "one), with no portal block anywhere.",
@@ -1043,8 +1043,8 @@ public final class RGBProfileConfig {
 
         b.push("elderGuardian");
         ELDER_GUARDIAN_ENABLED = b.comment(
-                        "Elder Guardians get an eye drawn on the keys instead of a generic boss pulse: "
-                                + "the body with its crown of spikes, and the laser winding up. The "
+                        "Elder Guardians get drawn on the keys instead of a generic boss pulse: the "
+                                + "spiked body, the eye, the tail, and the laser winding up. The "
                                 + "wind-up is the useful part — it runs for a full three seconds, which "
                                 + "is your window to break line of sight, and the board is in step with "
                                 + "the real one rather than guessing.")
@@ -1065,7 +1065,7 @@ public final class RGBProfileConfig {
                         "How long it keeps the board after the last one drops out of range. Monuments "
                                 + "are full of walls, and swimming behind one does not end the fight.")
                 .defineInRange("graceMillis", 4000, 0, 60000);
-        ELDER_GUARDIAN_FADE_MILLIS = b.comment("How long the eye takes to dissolve back into the biome once they really are gone.")
+        ELDER_GUARDIAN_FADE_MILLIS = b.comment("How long it takes to dissolve back into the biome once they really are gone.")
                 .defineInRange("fadeOutMillis", 1600, 100, 10000);
         b.pop();
 
