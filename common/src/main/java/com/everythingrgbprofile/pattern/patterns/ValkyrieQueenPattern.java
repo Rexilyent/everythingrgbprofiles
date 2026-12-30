@@ -7,604 +7,394 @@ import com.everythingrgbprofile.pattern.LightBudget;
 import com.everythingrgbprofile.pattern.Pattern;
 import com.everythingrgbprofile.pattern.PatternContext;
 
-import java.util.List;
 import java.util.Map;
 
 /**
- * A winged figure in her throne room, seen from above: vanishing and
- * reappearing at your side, dropping onto you out of the air, and throwing
- * crystals that become lightning.
+ * The Aether's Valkyrie Queen, facing you: a gold-armoured figure standing in
+ * the middle of the board with silver wings out to both ends of it.
  *
- * <p>Built for the Aether's Valkyrie Queen, and drawn as a north-up map of her
- * room for the same reasons as {@link SliderCubePattern} and
- * {@link SunSpiritPattern}: the board is the room, so where things are on the
- * keys is where they are in the world.
- *
- * <h2>Wings, because they say what she is doing</h2>
- * She is a bright body with a wing to either side, and what the wings are
- * doing is the part worth reading:
+ * <h2>Why this is her and not her room</h2>
+ * An earlier version drew her throne room from above with her as a small
+ * winged dot moving round it, the way {@link SliderCubePattern} does. That
+ * suits the Slider because sliding round its room is the entire fight, so a map
+ * of the room is a picture of the attack. The Queen's fight is a series of
+ * things she does to you, and none of them is about where in the room she is
+ * standing. So she stays put on the keys and does them there:
  *
  * <ul>
- *   <li><b>Folded</b> in close while she walks.</li>
- *   <li><b>Open</b> while she is in the air, beating.</li>
- *   <li><b>Tucked</b> when she drops out of a jump onto you, which is her
- *       lunge, the way a diving bird's are, with a streak behind her that
- *       points the way she is coming.</li>
+ *   <li><b>Waiting</b>: wings folded down at her sides, halo breathing.</li>
+ *   <li><b>The fight starting</b>: the wings sweep open.</li>
+ *   <li><b>Jumping</b>: hard, fast wingbeats.</li>
+ *   <li><b>Lunging</b>: wings swept up and in, body blazing.</li>
+ *   <li><b>Swinging her sword</b>: a white slash across the whole board.</li>
+ *   <li><b>Teleporting</b>: she scatters into feathers and gathers again.</li>
+ *   <li><b>Thunder crystals</b>: sparks in the bottom corners, under the
+ *       wings, crackling faster as their fifteen seconds run out, and then
+ *       lightning down that part of the board.</li>
  * </ul>
  *
- * <p>The wings always spread along the board's rows rather than turning with
- * her. An earlier version spread them across the line between her and you,
- * which on paper also showed which way she faced. On a board three or four
- * times wider than it is tall that line is nearly always sideways, so the
- * wings nearly always stood up the few rows the board has, and read as a
- * smear rather than as wings. Along the rows there is room for them.
- *
- * <h2>Thunder crystals are fuses</h2>
- * A thunder crystal drifts after you for fifteen seconds and then turns into a
- * lightning bolt wherever it is. So each one is drawn as a fuse: its crackle
- * starts slow and speeds up as its time runs out, and over the last stretch a
- * ring opens around it at the reach of the bolt, which is the ground to be off
- * when it goes. Hitting a crystal knocks it away and burns off some of its
- * time by an amount the client is never told, so a struck crystal is drawn at
- * full urgency from then on. That can be early. It is never late.
- *
- * <h2>Health</h2>
- * The wings shrink as she is hurt, by a third over the fight. Nothing about
- * her appearance changes with health in game, so there is no tell to copy;
- * the wings are used because they are the largest thing on the board that is
- * hers.
+ * <p>Her health is the span of the wings, which lose a third of it over the
+ * fight. Nothing about her changes with health in game, so there is no tell to
+ * copy; the wings are simply the largest thing here that is hers.
  */
 public final class ValkyrieQueenPattern implements Pattern {
 
-    private static final double BODY_RADIUS_KEYS = 0.95;
-    /** Where the white of her body gives way to the silver. */
-    private static final double CORE_RADIUS_KEYS = 0.55;
-    /**
-     * Half the full wingspan, in key widths: folded, open, and tucked into a
-     * lunge. Open is seven keys tip to tip, which on a full-size board is a
-     * third of the room and unmistakably the largest thing in it.
-     */
-    private static final double WING_SPAN_FOLDED_KEYS = 1.9;
-    private static final double WING_SPAN_OPEN_KEYS = 3.5;
-    private static final double WING_SPAN_TUCKED_KEYS = 1.2;
-    /** Half a wing's height at the body and at the tip, in rows. */
-    private static final double WING_ROOT_HALF_KEYS = 0.55;
-    private static final double WING_TIP_HALF_KEYS = 0.15;
-    /** The soft edge on every side of a wing, so it glides between keys instead of snapping. */
-    private static final double WING_EDGE_KEYS = 0.5;
-    /** Share of the wingspan that is left at no health. */
-    private static final double SPAN_AT_NO_HEALTH = 0.67;
-    /** How much larger she draws at the top of a jump, as she would look from above. */
-    private static final double LIFT_GROWTH = 0.15;
-    /**
-     * Wingbeats per second while in the air, and how far each beat lifts the
-     * tips, in rows at the tip. The tips rise and fall rather than the wings
-     * growing and shrinking, because a beat is a movement, and a span that
-     * pulses reads as the wings breathing.
-     */
-    private static final double FLAP_RATE = 2.4;
-    private static final double FLAP_ROWS = 0.45;
-    /** The gold glow round her before the fight: how far it reaches, and breaths per second. */
-    private static final double AURA_RADIUS_KEYS = 2.6;
-    private static final double AURA_RATE = 0.25;
-    /** How far back each copy in a lunge's streak looks, and how strongly it draws. */
-    private static final double[] GHOST_DELAYS_SECONDS = {0.06, 0.12, 0.18};
-    private static final double[] GHOST_WEIGHTS = {0.55, 0.32, 0.15};
-
-    private static final double CRYSTAL_RADIUS_KEYS = 0.8;
     /** {@code AbstractCrystal.getLifeSpan}: 300 ticks. */
     public static final long CRYSTAL_LIFE_MILLIS = 300 * 50L;
-    /** How far through its life a crystal is when the reach ring starts to open. */
-    private static final double REACH_RING_FROM = 0.6;
-    private static final double REACH_RING_HALF_WIDTH_KEYS = 0.6;
-    private static final double BOLT_RADIUS_KEYS = 2.2;
-    private static final int MAX_BOLTS = 4;
+    /** How many crystals can be shown at once: two in each bottom corner. */
+    public static final int CRYSTAL_SLOTS = 4;
 
-    private static final double MARKER_RADIUS_KEYS = 0.95;
+    // Sizes are in key widths, with x measured out from her centre line and y
+    // down from the top row. Rows sit at 0, 1.5, 2.5, 3.5, 4.5 and 5.5. Widths
+    // scale with the board; rows do not, because every board has about six.
 
-    private static final double AWAKEN_MILLIS = 1100;
+    private static final double FULL_WIDTH_KEYS = 21.5;
+    private static final double FULL_HEIGHT_KEYS = 5.5;
+
+    /** Where a wing leaves her body, and how far out it reaches: folded, open, and swept into a lunge. */
+    private static final double WING_ROOT = 0.9;
+    private static final double SPAN_FOLDED = 2.9;
+    private static final double SPAN_OPEN = 10.2;
+    private static final double SPAN_DIVE = 5.2;
+    private static final double SPAN_AT_NO_HEALTH = 0.67;
+    /**
+     * Top and bottom edge of a wing at the shoulder, then at the tip for each
+     * pose. Open wings climb toward the tips, which looks right and also keeps
+     * them on the top rows out where the lower ones have holes in them.
+     */
+    private static final double SHOULDER_TOP = 1.7, SHOULDER_BOTTOM = 4.4;
+    private static final double OPEN_TOP = 0.0, OPEN_BOTTOM = 1.8;
+    private static final double FOLDED_TOP = 3.4, FOLDED_BOTTOM = 5.6;
+    private static final double DIVE_TOP = -0.6, DIVE_BOTTOM = 1.0;
+    /** Rows the tips travel each way, and beats per second, hovering and in the air. */
+    private static final double BEAT_ROWS = 0.45, BEAT_ROWS_AIRBORNE = 1.2;
+    private static final double BEAT_HZ = 0.45, BEAT_HZ_AIRBORNE = 2.0;
+    /** Width of one feather, for the light and dark along the wing and the notches in its lower edge. */
+    private static final double FEATHER_KEYS = 2.0;
+
+    /** Half her width at the shoulders and at the hem of her skirt. */
+    private static final double TORSO_HALF = 0.95, HEM_HALF = 1.7;
+
+    /** Where each crystal slot sits: distance out from the centre line, signed. */
+    private static final double[] SLOT_X = {-9.0, 9.0, -6.2, 6.2};
+    private static final double SLOT_Y = 4.9;
+
+    private static final double AWAKEN_MILLIS = 900;
     private static final double HURT_MILLIS = 200;
-    private static final double VANISH_MILLIS = 450;
-    private static final double ARRIVE_MILLIS = 420;
+    private static final double SLASH_MILLIS = 340;
+    private static final double SCATTER_MILLIS = 280;
+    private static final double GATHER_MILLIS = 420;
     private static final double STRUCK_MILLIS = 250;
-    private static final double BOLT_MILLIS = 700;
-    private static final double DEFEAT_MILLIS = 2600;
+    private static final double BOLT_MILLIS = 650;
+    private static final double DEFEAT_MILLIS = 2200;
 
-    /** Room coordinates are -1 to 1 on each axis; the board's edges are the room's walls. */
-    private volatile double queenU = 0;
-    private volatile double queenV = 0;
-    /** 0 on the floor to 1 at the top of a jump. */
-    private volatile double lift = 0;
-    private volatile double health = 1.0;
-    /** 0 waiting to 1 fighting. */
-    private volatile double ignition = 0;
-    /** 0 folded to 1 open. */
-    private volatile double spread = 0;
-    /** 0 not lunging to 1 mid-lunge. */
-    private volatile double dive = 0;
-    /** Her velocity in room units per second, for the lunge's trail. */
-    private volatile double velU = 0;
-    private volatile double velV = 0;
-    /** False while she is between one place and the next, and after she falls. */
-    private volatile boolean queenVisible = true;
+    // Written and read on the SDK worker thread, as everything the effect
+    // passes down is.
+    private double lift, dive, ignition;
+    private double health = 1;
+    private RGBColor lightningColor = RGBColor.WHITE;
 
-    private volatile double[] crystalU = new double[0];
-    private volatile double[] crystalV = new double[0];
-    /** Per crystal: when it was first seen, or {@code Long.MIN_VALUE} when its age is not known. */
-    private volatile long[] crystalBornAt = new long[0];
-    private volatile boolean[] crystalStruck = new boolean[0];
-    /** A lightning bolt's reach in room units along each axis, which differ because the room is not square. */
-    private volatile double reachU = 0.25;
-    private volatile double reachV = 0.3;
+    /** Per slot: when its crystal was first seen, 0 for unknown; whether there is one; whether it has been hit. */
+    private final long[] crystalBornAt = new long[CRYSTAL_SLOTS];
+    private final boolean[] crystalPresent = new boolean[CRYSTAL_SLOTS];
+    private final boolean[] crystalStruck = new boolean[CRYSTAL_SLOTS];
+    private final long[] struckAt = new long[CRYSTAL_SLOTS];
+    private final long[] boltAt = new long[CRYSTAL_SLOTS];
 
-    private volatile double markerU = 0;
-    private volatile double markerV = 0;
-    private volatile boolean markerVisible = false;
-    private volatile RGBColor markerColor = RGBColor.WHITE;
-    private volatile RGBColor lightningColor = RGBColor.WHITE;
+    private long awakenedAt, hurtAt, slashedAt, vanishedAt, arrivedAt, defeatedAt;
+    private int slashes = 0;
 
-    /** The last few strikes, oldest overwritten first: u, v, and when. */
-    private final double[] boltU = new double[MAX_BOLTS];
-    private final double[] boltV = new double[MAX_BOLTS];
-    private final long[] boltAt = new long[MAX_BOLTS];
-    private int nextBolt = 0;
+    /** Accumulated, so a change of beat rate cannot make the wings jump. */
+    private double beatPhase = 0;
+    private long lastRenderMillis;
 
-    private volatile double vanishU = 0;
-    private volatile double vanishV = 0;
-    private volatile long vanishedAtMillis = Long.MIN_VALUE;
-    private volatile long arrivedAtMillis = Long.MIN_VALUE;
-    private volatile double struckU = 0;
-    private volatile double struckV = 0;
-    private volatile long struckAtMillis = Long.MIN_VALUE;
-    private volatile long awakenedAtMillis = Long.MIN_VALUE;
-    private volatile long hurtAtMillis = Long.MIN_VALUE;
-    private volatile long defeatedAtMillis = Long.MIN_VALUE;
-
-    // Render-thread only.
-    private double lastQueenX = 0.5;
-    private double lastQueenY = 0.5;
+    private static final long NEVER = Long.MIN_VALUE;
 
     public ValkyrieQueenPattern() {
-        java.util.Arrays.fill(boltAt, Long.MIN_VALUE);
+        reset();
     }
 
     /**
-     * @param u        -1 at the west wall to 1 at the east
-     * @param v        -1 at the north wall to 1 at the south
-     * @param lift     0 on the floor to 1 high in the air
+     * @param lift     0 on the ground to 1 in the air
+     * @param dive     0 to 1 lunging
      * @param health   0 to 1
      * @param ignition 0 waiting to 1 fighting
-     * @param spread   0 wings folded to 1 open
-     * @param dive     0 to 1 lunging
-     * @param velU     east-west velocity in room units per second
-     * @param velV     north-south velocity
      */
-    public void setQueen(double u, double v, double lift, double health, double ignition,
-                         double spread, double dive, double velU, double velV) {
-        this.queenU = clamp(u, -1, 1);
-        this.queenV = clamp(v, -1, 1);
-        this.lift = clamp(lift, 0, 1);
-        this.health = clamp(health, 0, 1);
-        this.ignition = clamp(ignition, 0, 1);
-        this.spread = clamp(spread, 0, 1);
-        this.dive = clamp(dive, 0, 1);
-        this.velU = velU;
-        this.velV = velV;
-    }
-
-    /**
-     * Crystals in flight, in room coordinates. The arrays are kept, not
-     * copied, and must all be the same length.
-     *
-     * @param bornAt when each was first seen, {@code Long.MIN_VALUE} for unknown
-     * @param struck whether each has been hit, which makes its fuse unknowable
-     */
-    public void setCrystals(double[] u, double[] v, long[] bornAt, boolean[] struck) {
-        if (u == null || v == null || bornAt == null || struck == null) return;
-        int n = u.length;
-        if (v.length != n || bornAt.length != n || struck.length != n) return;
-        this.crystalU = u;
-        this.crystalV = v;
-        this.crystalBornAt = bornAt;
-        this.crystalStruck = struck;
-    }
-
-    /** A lightning bolt's reach, in room units along each axis. */
-    public void setBoltReach(double u, double v) {
-        this.reachU = Math.max(0.01, u);
-        this.reachV = Math.max(0.01, v);
-    }
-
-    public void setMarker(double u, double v, boolean visible, RGBColor color) {
-        this.markerU = clamp(u, -1, 1);
-        this.markerV = clamp(v, -1, 1);
-        this.markerVisible = visible;
-        if (color != null) this.markerColor = color;
+    public void setQueen(double lift, double dive, double health, double ignition) {
+        this.lift = clamp(lift);
+        this.dive = clamp(dive);
+        this.health = clamp(health);
+        this.ignition = clamp(ignition);
     }
 
     public void setLightningColor(RGBColor lightning) {
         if (lightning != null) this.lightningColor = lightning;
     }
 
-    /** The fight started. */
+    /**
+     * A crystal in flight.
+     *
+     * @param bornAt when it was first seen, {@code Long.MIN_VALUE} if it was already flying
+     * @param struck whether it has been hit, which burns off some of its time
+     *               by an amount the client is never told. It is drawn at full
+     *               urgency from then on, which can be early and is never late.
+     */
+    public void setCrystal(int slot, long bornAt, boolean struck) {
+        crystalPresent[slot] = true;
+        crystalBornAt[slot] = bornAt;
+        crystalStruck[slot] = struck;
+    }
+
+    public void clearCrystal(int slot) {
+        crystalPresent[slot] = false;
+    }
+
     public void awaken(long nowMillis) {
-        this.awakenedAtMillis = nowMillis;
+        awakenedAt = nowMillis;
     }
 
     public void hurt(long nowMillis) {
-        this.hurtAtMillis = nowMillis;
+        hurtAt = nowMillis;
     }
 
-    /** She left this spot. She stays hidden until {@link #arrived}. */
-    public void vanished(double u, double v, long nowMillis) {
-        this.vanishU = clamp(u, -1, 1);
-        this.vanishV = clamp(v, -1, 1);
-        this.vanishedAtMillis = nowMillis;
-        this.queenVisible = false;
+    /** She swung at someone. Each slash crosses the board the other way from the last. */
+    public void slash(long nowMillis) {
+        slashedAt = nowMillis;
+        slashes++;
     }
 
-    /** She reappeared, wherever {@link #setQueen} last put her. */
+    /** She teleported away, and stays gone until {@link #arrived}. */
+    public void vanished(long nowMillis) {
+        vanishedAt = nowMillis;
+        arrivedAt = NEVER;
+    }
+
+    /**
+     * She is back. A teleport is over in about three ticks, too quick to see,
+     * so the gathering waits for the scattering to finish.
+     */
     public void arrived(long nowMillis) {
-        this.arrivedAtMillis = nowMillis;
-        this.queenVisible = true;
+        arrivedAt = vanishedAt == NEVER ? nowMillis : Math.max(nowMillis, vanishedAt + (long) SCATTER_MILLIS);
     }
 
-    /** A crystal was knocked away. */
-    public void struck(double u, double v, long nowMillis) {
-        this.struckU = clamp(u, -1, 1);
-        this.struckV = clamp(v, -1, 1);
-        this.struckAtMillis = nowMillis;
+    /** The crystal in this slot was knocked away. */
+    public void struck(int slot, long nowMillis) {
+        struckAt[slot] = nowMillis;
     }
 
-    /** Lightning landed. Called from the worker thread only, which is also the thread that renders. */
-    public void strike(double u, double v, long nowMillis) {
-        boltU[nextBolt] = clamp(u, -1, 1);
-        boltV[nextBolt] = clamp(v, -1, 1);
-        boltAt[nextBolt] = nowMillis;
-        nextBolt = (nextBolt + 1) % MAX_BOLTS;
+    /** The crystal in this slot went off. */
+    public void strike(int slot, long nowMillis) {
+        boltAt[slot] = nowMillis;
     }
 
-    /** She was defeated, and her dungeon unlocks. */
     public void defeated(long nowMillis) {
-        this.defeatedAtMillis = nowMillis;
-        this.queenVisible = false;
+        defeatedAt = nowMillis;
     }
 
     /** A living Queen again after a defeat. */
     public void restore() {
-        this.defeatedAtMillis = Long.MIN_VALUE;
-        this.queenVisible = true;
+        defeatedAt = NEVER;
     }
 
     /** Forgets everything in flight, for a Queen seen for the first time. */
     public void reset() {
-        awakenedAtMillis = Long.MIN_VALUE;
-        hurtAtMillis = Long.MIN_VALUE;
-        vanishedAtMillis = Long.MIN_VALUE;
-        arrivedAtMillis = Long.MIN_VALUE;
-        struckAtMillis = Long.MIN_VALUE;
-        defeatedAtMillis = Long.MIN_VALUE;
-        queenVisible = true;
-        java.util.Arrays.fill(boltAt, Long.MIN_VALUE);
-        crystalU = new double[0];
-        crystalV = new double[0];
-        crystalBornAt = new long[0];
-        crystalStruck = new boolean[0];
+        awakenedAt = hurtAt = slashedAt = vanishedAt = arrivedAt = defeatedAt = lastRenderMillis = NEVER;
+        java.util.Arrays.fill(crystalPresent, false);
+        java.util.Arrays.fill(struckAt, NEVER);
+        java.util.Arrays.fill(boltAt, NEVER);
     }
 
     @Override
-    public Map<KeyGrid.LedRef, LayerPixel> render(PatternContext ctx, long elapsedMillis) {
+    public Map<KeyGrid.LedRef, LayerPixel> render(PatternContext ctx, long now) {
         KeyGrid grid = ctx.grid();
-        List<KeyGrid.LedPosition> keys = grid.allKeys();
-        double aspect = Math.max(0.05, grid.aspectRatio());
-        double keyX = Math.max(1e-4, grid.keyWidthNormalised());
-        double keyY = keyX / aspect;
-        double seconds = elapsedMillis / 1000.0;
+        double widthKeys = 1.0 / Math.max(1e-4, grid.keyWidthNormalised());
+        double sx = widthKeys / FULL_WIDTH_KEYS;
+        double seconds = now / 1000.0;
 
-        // A context carries two colours and this needs three, so lightning
-        // comes in through its own setter.
+        // Three colours and a context that carries two, so lightning comes in
+        // through its own setter.
         RGBColor silver = ctx.baseColor();
         RGBColor gold = ctx.resolvedAccentColor();
         RGBColor lightning = lightningColor;
+        RGBColor face = gold.lerp(RGBColor.WHITE, 0.55);
 
-        double qx = 0.5 + queenU * 0.5;
-        double qy = 0.5 + queenV * 0.5;
-        if (queenVisible) {
-            lastQueenX = qx;
-            lastQueenY = qy;
+        // --- pose ----------------------------------------------------------
+        if (lastRenderMillis != NEVER && now > lastRenderMillis) {
+            double dt = Math.min(0.25, (now - lastRenderMillis) / 1000.0);
+            double hz = BEAT_HZ + (BEAT_HZ_AIRBORNE - BEAT_HZ) * lift;
+            beatPhase = (beatPhase + 2 * Math.PI * hz * dt) % (2 * Math.PI);
         }
-        double mx = 0.5 + markerU * 0.5;
-        double my = 0.5 + markerV * 0.5;
+        lastRenderMillis = now;
+        double beat = Math.sin(beatPhase) * mix(BEAT_ROWS, BEAT_ROWS_AIRBORNE, lift) * ignition * (1 - dive);
+        double span = mix(mix(SPAN_FOLDED, SPAN_OPEN, ignition), SPAN_DIVE, dive)
+                * mix(SPAN_AT_NO_HEALTH, 1, health) * sx;
+        double tipTop = mix(mix(FOLDED_TOP, OPEN_TOP, ignition), DIVE_TOP, dive) + beat;
+        double tipBottom = mix(mix(FOLDED_BOTTOM, OPEN_BOTTOM, ignition), DIVE_BOTTOM, dive) + beat;
+
+        double awaken = decay(awakenedAt, now, AWAKEN_MILLIS);
+        double hurt = decay(hurtAt, now, HURT_MILLIS);
+        double breath = 0.5 + 0.5 * Math.sin(2 * Math.PI * 0.25 * seconds);
+
+        // How much of her is there. Each key has its own threshold, so she
+        // comes apart and back together in pieces rather than fading.
+        double whole = 1;
+        if (vanishedAt != NEVER) {
+            whole = arrivedAt == NEVER || now < arrivedAt
+                    ? 1 - progress(vanishedAt, now, SCATTER_MILLIS)
+                    : progress(arrivedAt, now, GATHER_MILLIS);
+        }
+        double defeat = defeatedAt == NEVER ? 0 : progress(defeatedAt, now, DEFEAT_MILLIS);
+        // She holds for a moment in gold before she goes.
+        whole = Math.min(whole, 1 - clamp((defeat - 0.25) / 0.5));
+
+        double slash = slashedAt == NEVER ? 1 : progress(slashedAt, now, SLASH_MILLIS);
+        boolean rightToLeft = (slashes & 1) == 1;
 
         LightBudget budget = new LightBudget();
+        for (KeyGrid.LedPosition key : grid.allKeys()) {
+            // Measured from the middle of the board, not the average key: the
+            // wings have to reach both ends of it.
+            double x = (key.x() - 0.5) * widthKeys;
+            double y = key.y() * FULL_HEIGHT_KEYS;
+            double noise = hash(key.ref());
 
-        // --- the room ------------------------------------------------------
-        // Pale stone in the gold of the room's torches and glowstone, dimmer
-        // before the fight.
-        RGBColor floor = silver.lerp(gold, 0.75);
-        double floorLevel = 0.05 + 0.04 * ignition;
-        for (KeyGrid.LedPosition key : keys) {
-            double shimmer = 0.8 + 0.2 * Math.sin(2 * Math.PI * (0.25 * seconds + hash(key.ref()) * 5.0));
-            budget.add(key.ref(), floor, floorLevel * shimmer);
-        }
+            // --- her body --------------------------------------------------
+            double head = coverage(Math.hypot(x, (y - 1.4) * 0.9) - 0.75);
+            double fall = clamp((y - 3.4) / 2.1);
+            double torso = y < 1.9 ? 0 : coverage(Math.abs(x) - mix(TORSO_HALF, HEM_HALF, fall));
+            // The crown and halo, on the function row above her.
+            double halo = coverage(Math.hypot(x / 1.7, y / 0.9) - 0.75);
+            double body = Math.max(head, Math.max(torso, halo));
 
-        // --- lightning ----------------------------------------------------
-        // Each strike is a hard white-hot flash where it landed, a flicker
-        // across the whole room with it, and a second, weaker flicker a moment
-        // later, because a real bolt flashes more than once.
-        for (int i = 0; i < MAX_BOLTS; i++) {
-            if (boltAt[i] == Long.MIN_VALUE) continue;
-            double age = elapsedMillis - boltAt[i];
-            if (age < 0 || age >= BOLT_MILLIS) continue;
-            double envelope = Math.exp(-age / 90.0) + (age > 180 ? 0.6 * Math.exp(-(age - 180) / 120.0) : 0);
-            double bx = 0.5 + boltU[i] * 0.5;
-            double by = 0.5 + boltV[i] * 0.5;
-            RGBColor wash = lightning.lightened(0.35);
-            for (KeyGrid.LedPosition key : keys) {
-                budget.add(key.ref(), wash, 0.4 * envelope);
-                double e = Math.hypot((key.x() - bx) / keyX, (key.y() - by) / keyY);
-                if (e >= BOLT_RADIUS_KEYS) continue;
-                double f = 1 - e / BOLT_RADIUS_KEYS;
-                budget.add(key.ref(), lightning, f * 1.6 * envelope);
-                budget.add(key.ref(), RGBColor.WHITE, f * f * 1.2 * envelope);
+            // --- her wings -------------------------------------------------
+            double out = (Math.abs(x) - WING_ROOT) / Math.max(1e-6, span);
+            double wing = 0;
+            double feather = 0;
+            if (out > -0.1 && out < 1.1) {
+                double s = clamp(out);
+                // Rises quickly off the shoulder and flattens toward the tip.
+                double top = mix(SHOULDER_TOP, tipTop, Math.sin(s * Math.PI / 2));
+                feather = 0.5 + 0.5 * Math.cos(2 * Math.PI * out * span / FEATHER_KEYS);
+                double bottom = mix(SHOULDER_BOTTOM, tipBottom, s) + 0.35 * (feather - 0.5) * ignition;
+                wing = coverage(Math.max(top - y, y - bottom))
+                        * coverage((Math.abs(x) - WING_ROOT) - span + 0.4);
             }
-        }
 
-        // --- thunder crystals ---------------------------------------------
-        double[] cu = crystalU;
-        double[] cv = crystalV;
-        long[] cb = crystalBornAt;
-        boolean[] cs = crystalStruck;
-        int crystals = Math.min(cu.length, Math.min(cv.length, Math.min(cb.length, cs.length)));
-        double ringX = reachU * 0.5 / keyX;
-        double ringY = reachV * 0.5 / keyY;
-        for (int i = 0; i < crystals; i++) {
-            boolean known = cb[i] != Long.MIN_VALUE && !cs[i];
-            double ageSeconds = known ? Math.max(0, (elapsedMillis - cb[i]) / 1000.0) : 0;
-            double life = CRYSTAL_LIFE_MILLIS / 1000.0;
-            double urgency = known ? Math.min(1, ageSeconds / life) : 1;
-            // The crackle is a chirp: its rate climbs steadily from 2 to 12
-            // flickers a second over the crystal's life. Its phase is the
-            // integral of that rate over the crystal's age, so the flicker
-            // speeds up smoothly instead of stuttering every time the rate
-            // is recomputed.
-            double phase = known
-                    ? 2 * Math.PI * (2 * ageSeconds + 5 * ageSeconds * ageSeconds / life)
-                    : 2 * Math.PI * 12 * seconds;
-            double crackle = 0.5 + 0.5 * Math.sin(phase + i * 1.3);
-            // Dim while there is time and bright when there is not, so a fresh
-            // crystal never outshines her and a ripe one outshines everything.
-            double level = 0.45 + 0.35 * crackle + urgency * (0.5 + 0.9 * crackle);
-            double px = 0.5 + cu[i] * 0.5;
-            double py = 0.5 + cv[i] * 0.5;
-            double rx = Math.max(0.3, ringX);
-            double ry = Math.max(0.3, ringY);
-            for (KeyGrid.LedPosition key : keys) {
-                double dx = (key.x() - px) / keyX;
-                double dy = (key.y() - py) / keyY;
-                double e = Math.hypot(dx, dy);
-                if (e < CRYSTAL_RADIUS_KEYS) {
-                    double f = 1 - e / CRYSTAL_RADIUS_KEYS;
-                    budget.add(key.ref(), lightning, f * level);
-                    if (urgency > 0.8) budget.add(key.ref(), RGBColor.WHITE, f * (urgency - 0.8) * 3.0 * crackle);
-                }
-                if (urgency > REACH_RING_FROM) {
-                    // An ellipse, because the map is stretched: three blocks
-                    // is more keys east-west than it is rows north-south. The
-                    // distance from its edge is the usual first-order
-                    // estimate, how far off the edge the key is divided by how
-                    // steeply that changes, which keeps the ring the same
-                    // width all the way round.
-                    double q = Math.hypot(dx / rx, dy / ry);
-                    double slope = Math.hypot(dx / (rx * rx), dy / (ry * ry)) / Math.max(q, 1e-6);
-                    double off = Math.abs(q - 1) / Math.max(slope, 1e-6);
-                    if (off >= REACH_RING_HALF_WIDTH_KEYS) continue;
-                    double f = 1 - off / REACH_RING_HALF_WIDTH_KEYS;
-                    double open = (urgency - REACH_RING_FROM) / (1 - REACH_RING_FROM);
-                    budget.add(key.ref(), lightning, f * open * (0.3 + 0.25 * crackle));
-                }
+            double gone = whole >= 1 ? 1 : whole > noise ? 1 : 0;
+            double bodyShown = body * gone;
+            double wingShown = wing * (1 - body) * gone;
+            double open = (1 - bodyShown) * (1 - wingShown);
+
+            // --- behind her ------------------------------------------------
+            double shimmer = 0.8 + 0.2 * Math.sin(2 * Math.PI * (0.25 * seconds + noise * 5.0));
+            budget.add(key.ref(), silver.lerp(gold, 0.6), (0.035 + 0.03 * ignition) * shimmer * open * (1 - defeat));
+
+            // --- drawn -----------------------------------------------------
+            double wingLevel = (0.42 + 0.3 * feather) * mix(0.6, 1, ignition) * (1 + 0.5 * awaken);
+            RGBColor wingColor = silver.lerp(gold, 0.8 * clamp(awaken + (defeat > 0 ? 1 : 0)))
+                    .lerp(RGBColor.WHITE, 0.8 * hurt);
+            budget.add(key.ref(), wingColor, wingShown * wingLevel);
+
+            double bodyLevel = mix(mix(0.5, 0.65, breath), 0.9, ignition) + 0.6 * dive;
+            RGBColor bodyColor = (head > 0.4 && defeat <= 0 ? face : gold).lerp(RGBColor.WHITE, 0.8 * hurt);
+            budget.add(key.ref(), bodyColor, bodyShown * bodyLevel);
+
+            // Loose feathers: keys that have just come off her, or are about
+            // to land, glint on the way.
+            if (whole > 0 && whole < 1) {
+                double glint = Math.max(0, 1 - Math.abs(whole - noise) / 0.18);
+                budget.add(key.ref(), defeat > 0 ? gold : silver.lerp(RGBColor.WHITE, 0.5),
+                        glint * 0.9 * Math.max(body, Math.max(wing, 0.35)));
             }
-        }
 
-        // --- her ----------------------------------------------------------
-        double hurt = decay(hurtAtMillis, elapsedMillis, HURT_MILLIS);
-        double defeatT = progress(defeatedAtMillis, elapsedMillis, DEFEAT_MILLIS);
-        double arrive = decay(arrivedAtMillis, elapsedMillis, ARRIVE_MILLIS);
-        boolean defeated = defeatedAtMillis != Long.MIN_VALUE;
-        if (queenVisible || (defeated && defeatT < 0.5)) {
-            // Falling, her wings open wide and she fades to white.
-            double fade = defeated ? 1 - defeatT / 0.5 : 1;
-            double wings = defeated ? 1 : spread * (1 - dive);
-            double presence = (0.65 + 0.35 * ignition) * fade;
-            double open = WING_SPAN_FOLDED_KEYS + (WING_SPAN_OPEN_KEYS - WING_SPAN_FOLDED_KEYS) * wings;
-            double span = (open + (WING_SPAN_TUCKED_KEYS - open) * (defeated ? 0 : dive))
-                    * (SPAN_AT_NO_HEALTH + (1 - SPAN_AT_NO_HEALTH) * health)
-                    * (1 + LIFT_GROWTH * lift);
-            // The beat: tips up and down together, only while the wings are open.
-            double beat = queenVisible ? FLAP_ROWS * wings * Math.sin(2 * Math.PI * FLAP_RATE * seconds) : 0;
-            RGBColor white = defeated ? RGBColor.WHITE : null;
-            double flash = Math.max(hurt, defeated ? Math.max(0, 1 - defeatT / 0.15) : 0);
-
-            // Before the fight she will talk to you rather than fight you, and
-            // she is drawn that way: dimmer, wings in, and the room's gold
-            // breathing slowly round her. It goes out as the fight starts.
-            double calm = queenVisible ? 1 - ignition : 0;
-            if (calm > 0.01) {
-                double breathe = 0.5 + 0.5 * Math.sin(2 * Math.PI * AURA_RATE * seconds);
-                for (KeyGrid.LedPosition key : keys) {
-                    double e = Math.hypot((key.x() - lastQueenX) / keyX, (key.y() - lastQueenY) / keyY);
-                    if (e >= AURA_RADIUS_KEYS) continue;
-                    double f = 1 - e / AURA_RADIUS_KEYS;
-                    budget.add(key.ref(), gold, f * calm * (0.2 + 0.35 * breathe));
+            // --- the sword -------------------------------------------------
+            // A leaning edge crossing the board, sharp in front and trailing
+            // off behind.
+            if (slash < 1) {
+                double along = rightToLeft ? -x : x;
+                double front = mix(-0.5 * widthKeys - 3, 0.5 * widthKeys + 6 * sx, slash);
+                double behind = front - (along + (y - 2.75) * 0.9);
+                if (behind > -0.5) {
+                    double edge = behind < 0 ? 1 + behind * 2 : Math.max(0, 1 - behind / (5 * sx));
+                    budget.add(key.ref(), silver.lerp(RGBColor.WHITE, 0.75), 1.6 * edge * edge);
                 }
             }
 
-            // A lunge leaves fainter copies of her behind, along the way she
-            // came, so the streak points at where she is about to land.
-            if (dive > 0.2 && queenVisible) {
-                for (int g = 0; g < GHOST_DELAYS_SECONDS.length; g++) {
-                    double back = GHOST_DELAYS_SECONDS[g] * 0.5;
-                    figure(budget, keys, keyX, keyY, lastQueenX - velU * back, lastQueenY - velV * back,
-                            span, 0, silver, null, presence * GHOST_WEIGHTS[g] * dive, 0);
+            // --- crystals and lightning ------------------------------------
+            for (int i = 0; i < CRYSTAL_SLOTS; i++) {
+                double cx = SLOT_X[i] * sx;
+                double d = Math.hypot(x - cx, y - SLOT_Y);
+                if (crystalPresent[i]) {
+                    double age = crystalStruck[i] ? 1
+                            : crystalBornAt[i] == NEVER ? 0.5
+                            : progress(crystalBornAt[i], now, CRYSTAL_LIFE_MILLIS);
+                    double urgency = age * age;
+                    // Phase is the integral of a rate that climbs with age, so
+                    // the crackle speeds up without skipping.
+                    double t = age * CRYSTAL_LIFE_MILLIS / 1000.0;
+                    double phase = crystalStruck[i] || crystalBornAt[i] == NEVER
+                            ? seconds * mix(1.2, 7, urgency)
+                            : 1.2 * t + 5.8 * t * age * age / 3;
+                    double crackle = 0.65 + 0.35 * Math.sin(2 * Math.PI * phase);
+                    double glow = coverage(d - mix(0.7, 1.5, urgency));
+                    RGBColor spark = lightning.lerp(RGBColor.WHITE, 0.5 * urgency * crackle);
+                    budget.add(key.ref(), spark, glow * crackle * mix(0.75, 1.2, urgency));
+                }
+                double knocked = decay(struckAt[i], now, STRUCK_MILLIS);
+                if (knocked > 0) budget.add(key.ref(), RGBColor.WHITE, knocked * coverage(d - 1.6));
+
+                double bolt = decay(boltAt[i], now, BOLT_MILLIS);
+                if (bolt > 0) {
+                    // Jagged, top row to bottom, and re-struck a few times.
+                    long flicker = (now - boltAt[i]) / 90;
+                    double row = Math.rint(y);
+                    double jag = 0.9 * (fract(Math.sin(row * 12.9898 + flicker * 78.233 + i) * 43758.5453) * 2 - 1);
+                    double core = coverage(Math.abs(x - cx - jag) - 0.45);
+                    double spill = Math.max(0, 1 - Math.abs(x - cx) / 4.0);
+                    budget.add(key.ref(), lightning.lerp(RGBColor.WHITE, 0.7), 1.8 * core * bolt);
+                    budget.add(key.ref(), lightning, (0.5 * spill + 0.15) * bolt * bolt);
                 }
             }
-            figure(budget, keys, keyX, keyY, lastQueenX, lastQueenY, span, beat, silver, white,
-                    presence * (1 + 0.6 * arrive), flash);
-        }
 
-        // --- teleports ----------------------------------------------------
-        // Where she was: a puff of silver that spreads and thins. Where she
-        // is: a burst that races outward from her. Nothing in between,
-        // because nothing in between happened.
-        double vanish = decay(vanishedAtMillis, elapsedMillis, VANISH_MILLIS);
-        if (vanish > 0) {
-            double vx = 0.5 + vanishU * 0.5;
-            double vy = 0.5 + vanishV * 0.5;
-            double r = 0.8 + 1.2 * (1 - vanish);
-            RGBColor puff = silver.lightened(0.5);
-            for (KeyGrid.LedPosition key : keys) {
-                double e = Math.hypot((key.x() - vx) / keyX, (key.y() - vy) / keyY);
-                if (e >= r) continue;
-                budget.add(key.ref(), puff, (1 - e / r) * vanish * vanish * 1.1);
+            // --- beaten ----------------------------------------------------
+            // Gold opening outward from her as her dungeon unlocks.
+            if (defeat > 0 && defeat < 1) {
+                double ring = defeat * (0.5 * widthKeys + 3);
+                double near = Math.max(0, 1 - Math.abs(Math.hypot(x, (y - 2.75) * 1.4) - ring) / 2.5);
+                budget.add(key.ref(), gold, 1.1 * near * (1 - 0.5 * defeat));
             }
         }
-        if (arrive > 0) {
-            double r = 2.4 * (1 - arrive);
-            RGBColor burst = silver.lightened(0.6);
-            for (KeyGrid.LedPosition key : keys) {
-                double e = Math.hypot((key.x() - lastQueenX) / keyX, (key.y() - lastQueenY) / keyY);
-                double off = Math.abs(e - r);
-                if (off >= 1.0) continue;
-                budget.add(key.ref(), burst, (1 - off) * arrive * arrive * 1.4);
-            }
-        }
-
-        // --- a struck crystal ---------------------------------------------
-        double struck = decay(struckAtMillis, elapsedMillis, STRUCK_MILLIS);
-        if (struck > 0) {
-            double sx = 0.5 + struckU * 0.5;
-            double sy = 0.5 + struckV * 0.5;
-            for (KeyGrid.LedPosition key : keys) {
-                double e = Math.hypot((key.x() - sx) / keyX, (key.y() - sy) / keyY);
-                if (e >= 1.4) continue;
-                budget.add(key.ref(), RGBColor.WHITE, (1 - e / 1.4) * struck * 1.2);
-            }
-        }
-
-        // --- you ----------------------------------------------------------
-        if (markerVisible) {
-            double pulse = 0.75 + 0.25 * Math.sin(2 * Math.PI * 1.1 * seconds);
-            for (KeyGrid.LedPosition key : keys) {
-                double e = Math.hypot((key.x() - mx) / keyX, (key.y() - my) / keyY);
-                if (e >= MARKER_RADIUS_KEYS) continue;
-                budget.add(key.ref(), markerColor, Math.sqrt(1 - e / MARKER_RADIUS_KEYS) * pulse * 1.8);
-            }
-        }
-
-        // --- waking -------------------------------------------------------
-        double awake = decay(awakenedAtMillis, elapsedMillis, AWAKEN_MILLIS);
-        if (awake > 0) {
-            double r = BODY_RADIUS_KEYS + (1 - awake) / keyX;
-            for (KeyGrid.LedPosition key : keys) {
-                double e = Math.hypot((key.x() - lastQueenX) / keyX, (key.y() - lastQueenY) / keyY);
-                double off = Math.abs(e - r);
-                double wave = off < 1.5 ? 1 - off / 1.5 : 0;
-                budget.add(key.ref(), gold, awake * awake * (0.2 + 1.0 * wave));
-            }
-        }
-
-        // --- her defeat ---------------------------------------------------
-        // Beating her unlocks her dungeon: the locked stone of the room turns
-        // to plain stone and the doors open. So she goes out as the room
-        // opening, a gold ring running out from where she fell through the
-        // walls, and the room warming to gold behind it.
-        if (defeated && defeatT < 1) {
-            double r = defeatT / 0.7 / keyX;
-            double wash = Math.min(1, defeatT * 6) * 0.35 * (1 - defeatT);
-            for (KeyGrid.LedPosition key : keys) {
-                double e = Math.hypot((key.x() - lastQueenX) / keyX, (key.y() - lastQueenY) / keyY);
-                double off = Math.abs(e - r);
-                double ring = defeatT < 0.7 && off < 1.8 ? (1 - off / 1.8) * (1 - defeatT / 0.7) * 1.3 : 0;
-                budget.add(key.ref(), gold, wash + ring);
-            }
-        }
-
         return budget.resolve();
     }
 
-    /**
-     * Her body and both wings, centred on a board position.
-     *
-     * @param span     half the wingspan in keys
-     * @param beat     how far the wingtips are raised, in rows; negative lowers them
-     * @param override a colour to draw her in instead of silver, or null
-     * @param level    overall brightness
-     * @param flash    0 to 1 of white laid over the whole figure
-     */
-    private static void figure(LightBudget budget, List<KeyGrid.LedPosition> keys, double keyX, double keyY,
-                               double cx, double cy, double span, double beat, RGBColor silver,
-                               RGBColor override, double level, double flash) {
-        if (level <= 0.001 && flash <= 0.001) return;
-        RGBColor body = override != null ? silver.lerp(override, 0.5) : silver;
-        RGBColor core = body.lightened(0.6);
-        RGBColor wing = body.lightened(0.15);
-        for (KeyGrid.LedPosition key : keys) {
-            double dx = (key.x() - cx) / keyX;
-            double dy = (key.y() - cy) / keyY;
-            double along = Math.abs(dx);
-            if (along > span + WING_EDGE_KEYS + BODY_RADIUS_KEYS) continue;
-            double e = Math.hypot(dx, dy);
-
-            double lit = 0;
-            if (e < BODY_RADIUS_KEYS) {
-                double r = e / BODY_RADIUS_KEYS;
-                double f = 1 - r * r;
-                budget.add(key.ref(), body, (0.5 + 1.0 * f) * level);
-                if (e < CORE_RADIUS_KEYS) budget.add(key.ref(), core, (1 - e / CORE_RADIUS_KEYS) * 1.0 * level);
-                lit = f;
-            }
-
-            if (along < span + WING_EDGE_KEYS) {
-                double t = Math.min(1, along / span);
-                // The tips move most and the roots not at all, which is what
-                // makes it a wingbeat rather than the whole wing sliding.
-                double centre = -beat * t * t;
-                double half = WING_ROOT_HALF_KEYS * (1 - t) + WING_TIP_HALF_KEYS * t;
-                double off = Math.abs(dy - centre);
-                double across = off <= half ? 1 : Math.max(0, 1 - (off - half) / WING_EDGE_KEYS);
-                double tip = along <= span ? 1 : Math.max(0, 1 - (along - span) / WING_EDGE_KEYS);
-                double w = across * tip;
-                if (w > 0) {
-                    budget.add(key.ref(), wing, w * (0.8 + 0.4 * (1 - t)) * level);
-                    lit = Math.max(lit, w);
-                }
-            }
-            if (flash > 0 && lit > 0) budget.add(key.ref(), RGBColor.WHITE, lit * flash * 0.9);
-        }
+    /** Signed distance to an edge, in keys, turned into how much of a key is covered. */
+    private static double coverage(double distance) {
+        return clamp(0.5 - distance);
     }
 
+    /** 1 at the event, falling to 0 over its length. */
+    private static double decay(long at, long now, double millis) {
+        return at == NEVER || now < at ? 0 : 1 - progress(at, now, millis);
+    }
+
+    private static double progress(long at, long now, double millis) {
+        return clamp((now - at) / millis);
+    }
+
+    private static double mix(double a, double b, double t) {
+        return a + (b - a) * t;
+    }
+
+    private static double clamp(double v) {
+        return Math.max(0, Math.min(1, v));
+    }
+
+    private static double fract(double v) {
+        return v - Math.floor(v);
+    }
+
+    /** A fixed 0 to 1 per key. */
     private static double hash(KeyGrid.LedRef ref) {
-        long h = (ref.luid() * 2654435761L) ^ (ref.deviceId() == null ? 0 : ref.deviceId().hashCode());
-        h ^= (h >>> 15);
-        h *= 0x2C1B3C6DL;
-        h ^= (h >>> 12);
-        return (h & 0xFFFF) / 65536.0;
-    }
-
-    /** 1 at the moment of the event falling to 0 over its length; 0 before and after. */
-    private static double decay(long sinceMillis, long nowMillis, double lengthMillis) {
-        if (sinceMillis == Long.MIN_VALUE) return 0;
-        double age = (nowMillis - sinceMillis) / lengthMillis;
-        return age < 0 || age >= 1 ? 0 : 1 - age;
-    }
-
-    /** How far through an event, 0 to 1, or 1 when there is none. */
-    private static double progress(long sinceMillis, long nowMillis, double lengthMillis) {
-        if (sinceMillis == Long.MIN_VALUE) return 1;
-        return clamp((nowMillis - sinceMillis) / lengthMillis, 0, 1);
-    }
-
-    private static double clamp(double value, double min, double max) {
-        return Math.max(min, Math.min(max, value));
+        return fract(Math.sin(ref.luid() * 127.1 + 11.7) * 43758.5453);
     }
 }

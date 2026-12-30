@@ -17,12 +17,14 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The Aether's Valkyrie Queen: her throne room on the keys, with her in it.
+ * The Aether's Valkyrie Queen, face to face across the whole board.
  *
- * <p>Same approach as {@link SliderEffect} and {@link SunSpiritEffect}, and
- * read the same way: position and health are vanilla and synced, whether the
- * fight is on comes from vanilla's boss overlay, and nothing from the Aether is
- * imported. See {@link ValkyrieQueenPattern} for the drawing.
+ * <p>Unlike {@link SliderEffect} this is not a map of her room. Position is
+ * still read, but only for what it says she is <i>doing</i>: a burst of speed is
+ * a teleport, height is a jump, falling forward is a lunge. Health is vanilla
+ * and synced, whether the fight is on comes from vanilla's boss overlay, and
+ * nothing from the Aether is imported. See {@link ValkyrieQueenPattern} for the
+ * drawing, and for why the map went.
  *
  * <h2>The fight, as the client sees it</h2>
  * <ul>
@@ -48,19 +50,11 @@ import java.util.Set;
  *       own, which is how a strike is recognised, and shortens its life by an
  *       amount the client cannot see; see the pattern for what is drawn
  *       then.</li>
- *   <li><b>Lightning</b> — vanilla lightning bolts, so where they land is
- *       exact.</li>
+ *   <li><b>Lightning</b> — vanilla lightning bolts. Only one landing where a
+ *       crystal was just seen is hers; anything else is weather.</li>
+ *   <li><b>Sword swings</b> — the vanilla arm swing, which the event layer
+ *       reports through {@link #swung}.</li>
  * </ul>
- *
- * <h2>Finding the room</h2>
- * The Slider and the Sun Spirit wait in the middle of their rooms, so the first
- * place each is seen is taken as the centre. The Queen waits on a throne
- * against one wall, so the same guess would put the map half a room out. The
- * event layer finds the walls instead and hands them over through
- * {@link #setRoom} once they measure as the Silver Dungeon's boss room. Until
- * then — or for a Queen who is not in a dungeon at all — a window is kept round
- * her and dragged along behind her as for the Sun Spirit, and while the fight
- * is on behind you as well, because the fight shuts you in the room with her.
  */
 public final class ValkyrieQueenEffect implements EffectController {
 
@@ -72,12 +66,10 @@ public final class ValkyrieQueenEffect implements EffectController {
     public record Bolt(int id, double x, double z) {
     }
 
-    /** Half the room assumed until its walls are found. Half the longer side of the Silver Dungeon's. */
-    private static final double FALLBACK_HALF_BLOCKS = 12.0;
-    /** Anything further outside the room than this is not in it. */
-    private static final double ROOM_MARGIN_BLOCKS = 0.5;
-    /** Vanilla's lightning hurts everything within three blocks of where it lands. */
-    private static final double BOLT_REACH_BLOCKS = 3.0;
+    /** How near a crystal's last position a bolt has to land to have come from it. */
+    private static final double BOLT_MATCH_BLOCKS = 4.0;
+    /** How long a crystal that has gone is remembered for its bolt to turn up. */
+    private static final long CRYSTAL_MEMORY_MILLIS = 1000;
     /** Height the lift is measured against: about the top of one of her jumps. */
     private static final double LIFT_REACH_BLOCKS = 3.0;
 
@@ -112,7 +104,7 @@ public final class ValkyrieQueenEffect implements EffectController {
     private static final long EVIDENCE_MEANS_AWAKE_MILLIS = 25000;
     /** As for the Slider: vanilla's hurt immunity already spaces real hits at least this far apart. */
     private static final long MIN_HIT_GAP_MILLIS = 500;
-    /** How long the board holds after her defeat before the fade starts, so the ring reaches the walls. */
+    /** How long the board holds after her defeat before the fade starts, so the ring reaches the ends of the board. */
     private static final long DEFEAT_HOLD_MILLIS = 2400;
     private static final double SMOOTHING = 0.10;
 
@@ -132,42 +124,44 @@ public final class ValkyrieQueenEffect implements EffectController {
     // Everything below is only ever touched on the SDK worker thread, as in
     // SliderEffect.
     private boolean tracking = false;
-    private boolean roomKnown = false;
-    private double centreX, centreZ;
-    private double halfX = FALLBACK_HALF_BLOCKS;
-    private double halfZ = FALLBACK_HALF_BLOCKS;
     private double floorY;
-    private double prevX, prevZ;
-    private long prevAtMillis;
     private double curX, curY, curZ;
     private long curAtMillis;
-    private double playerX, playerZ;
     private double health = 1.0;
     private boolean awake = false;
     private double acrossSpeed = 0;
     private double climbSpeed = 0;
-    private double velX = 0;
-    private double velZ = 0;
     private boolean teleporting = false;
     private long lastEvidenceAtMillis = Long.MIN_VALUE;
     private long lastHitAtMillis = Long.MIN_VALUE;
     private long defeatedAtMillis = Long.MIN_VALUE;
 
     private double shownIgnition = 0;
-    private double shownSpread = 0;
+    private double shownLift = 0;
     private double shownDive = 0;
 
-    /** When each crystal was first seen, or {@code Long.MIN_VALUE} for one already flying when the room was found. */
-    private final Map<Integer, Long> crystalBornAt = new HashMap<>();
-    private final Set<Integer> crystalStruck = new HashSet<>();
-    /** Last position and time per crystal id, for the speed of one knocked back. */
-    private final Map<Integer, double[]> crystalLast = new HashMap<>();
+    /** What is known about one crystal, kept a moment after it goes so its bolt can be matched to it. */
+    private static final class Tracked {
+        final int slot;
+        /** When it was first seen, or {@code Long.MIN_VALUE} for one already flying when she was found. */
+        final long bornAt;
+        double x, z;
+        long seenAt;
+        boolean struck;
+        boolean flying = true;
+
+        Tracked(int slot, long bornAt) {
+            this.slot = slot;
+            this.bornAt = bornAt;
+        }
+    }
+
+    private final Map<Integer, Tracked> crystals = new HashMap<>();
     private boolean crystalsSeeded = false;
     private final Set<Integer> knownBolts = new HashSet<>();
 
     public ValkyrieQueenEffect(int priority) {
         this.priority = priority;
-        queen.setMarker(0, 0, false, ColorPalette.VALKYRIE_QUEEN_PLAYER);
     }
 
     public void setColors(RGBColor silver, RGBColor gold, RGBColor lightning) {
@@ -187,32 +181,25 @@ public final class ValkyrieQueenEffect implements EffectController {
      * @param y         her feet, which is what her height off the floor is measured from
      * @param bossMusic whether a boss bar that plays music is on screen
      */
-    public void setQueen(double x, double y, double z, double playerX, double playerZ,
+    public void setQueen(double x, double y, double z,
                          double healthFraction, boolean bossMusic, long nowMillis) {
         double newHealth = Math.max(0, Math.min(1, healthFraction));
         if (!tracking) {
             tracking = true;
-            if (!roomKnown) {
-                centreX = x;
-                centreZ = z;
-                halfX = halfZ = FALLBACK_HALF_BLOCKS;
-            }
             floorY = y;
-            prevX = curX = x;
+            curX = x;
             curY = y;
-            prevZ = curZ = z;
-            prevAtMillis = curAtMillis = nowMillis;
-            acrossSpeed = climbSpeed = velX = velZ = 0;
+            curZ = z;
+            curAtMillis = nowMillis;
+            acrossSpeed = climbSpeed = 0;
             teleporting = false;
             lastEvidenceAtMillis = Long.MIN_VALUE;
             lastHitAtMillis = Long.MIN_VALUE;
             health = newHealth;
             awake = bossMusic;
             shownIgnition = awake ? 1 : 0;
-            shownSpread = shownDive = 0;
-            crystalBornAt.clear();
-            crystalStruck.clear();
-            crystalLast.clear();
+            shownLift = shownDive = 0;
+            crystals.clear();
             crystalsSeeded = false;
             knownBolts.clear();
             queen.reset();
@@ -224,14 +211,11 @@ public final class ValkyrieQueenEffect implements EffectController {
             defeatedAtMillis = Long.MIN_VALUE;
             queen.restore();
         }
-        this.playerX = playerX;
-        this.playerZ = playerZ;
         if (y < floorY) floorY = y;
 
         boolean nowAwake = bossMusic
                 || (lastEvidenceAtMillis != Long.MIN_VALUE
                 && nowMillis - lastEvidenceAtMillis < EVIDENCE_MEANS_AWAKE_MILLIS);
-        if (!roomKnown) followRoom(x, z, nowAwake);
         if (nowAwake && !awake) queen.awaken(nowMillis);
         // The hit that starts the fight also restores her to full health, so
         // it never reads as damage here — health goes up, not down.
@@ -245,82 +229,89 @@ public final class ValkyrieQueenEffect implements EffectController {
         flip(true, nowMillis);
     }
 
-    /**
-     * The inside of her room, in world coordinates: the faces of the walls,
-     * not the wall blocks. Replaces the dragged window for as long as this
-     * Queen is tracked.
-     */
-    public void setRoom(double minX, double minZ, double maxX, double maxZ) {
-        if (maxX - minX < 2 || maxZ - minZ < 2) return;
-        roomKnown = true;
-        centreX = (minX + maxX) / 2;
-        centreZ = (minZ + maxZ) / 2;
-        halfX = (maxX - minX) / 2;
-        halfZ = (maxZ - minZ) / 2;
+    /** She swung her sword. She only swings at a target, so it also means the fight is on. */
+    public void swung(long nowMillis) {
+        if (!tracking || defeatedAtMillis != Long.MIN_VALUE) return;
+        lastEvidenceAtMillis = nowMillis;
+        queen.slash(nowMillis);
     }
 
-    /** The thunder crystals near her this tick. Ones outside the room are ignored. */
-    public void setCrystals(List<Crystal> crystals, long nowMillis) {
+    /**
+     * The thunder crystals near her this tick. Each keeps the corner of the
+     * board it was given for as long as it flies. More than there are corners
+     * for and the extras go undrawn, though they are still tracked.
+     */
+    public void setCrystals(List<Crystal> flying, long nowMillis) {
         if (!tracking) return;
-        int n = 0;
-        double[] u = new double[crystals.size()];
-        double[] v = new double[crystals.size()];
-        long[] bornAt = new long[crystals.size()];
-        boolean[] struck = new boolean[crystals.size()];
-        Set<Integer> seen = new HashSet<>();
-        for (Crystal c : crystals) {
-            if (!inRoom(c.x(), c.z())) continue;
-            seen.add(c.id());
-            if (!crystalBornAt.containsKey(c.id())) {
+        for (Tracked t : crystals.values()) t.flying = false;
+        for (Crystal c : flying) {
+            Tracked t = crystals.get(c.id());
+            if (t == null) {
                 // The first batch after she is found only seeds the set, as
                 // for the Sun Spirit's crystals: a crystal already in the air
                 // has an age nobody saw start, and is drawn as unknown.
-                crystalBornAt.put(c.id(), crystalsSeeded ? nowMillis : Long.MIN_VALUE);
+                t = new Tracked(freeSlot(), crystalsSeeded ? nowMillis : Long.MIN_VALUE);
                 if (crystalsSeeded) lastEvidenceAtMillis = nowMillis;
-            }
-            double[] last = crystalLast.get(c.id());
-            if (last != null && nowMillis > last[2] && !crystalStruck.contains(c.id())) {
-                double dt = (nowMillis - last[2]) / 1000.0;
-                if (dt < 0.5 && Math.hypot(c.x() - last[0], c.z() - last[1]) / dt > CRYSTAL_STRUCK_SPEED) {
-                    crystalStruck.add(c.id());
-                    queen.struck(u(c.x()), v(c.z()), nowMillis);
+                crystals.put(c.id(), t);
+            } else if (!t.struck && nowMillis > t.seenAt) {
+                double dt = (nowMillis - t.seenAt) / 1000.0;
+                if (dt < 0.5 && Math.hypot(c.x() - t.x, c.z() - t.z) / dt > CRYSTAL_STRUCK_SPEED) {
+                    t.struck = true;
+                    if (t.slot >= 0) queen.struck(t.slot, nowMillis);
                 }
             }
-            crystalLast.put(c.id(), new double[]{c.x(), c.z(), nowMillis});
-            u[n] = u(c.x());
-            v[n] = v(c.z());
-            bornAt[n] = crystalBornAt.get(c.id());
-            struck[n] = crystalStruck.contains(c.id());
-            n++;
+            t.x = c.x();
+            t.z = c.z();
+            t.seenAt = nowMillis;
+            t.flying = true;
         }
-        crystalBornAt.keySet().retainAll(seen);
-        crystalStruck.retainAll(seen);
-        crystalLast.keySet().retainAll(seen);
         crystalsSeeded = true;
-        queen.setCrystals(java.util.Arrays.copyOf(u, n), java.util.Arrays.copyOf(v, n),
-                java.util.Arrays.copyOf(bornAt, n), java.util.Arrays.copyOf(struck, n));
+        crystals.values().removeIf(t -> !t.flying && nowMillis - t.seenAt > CRYSTAL_MEMORY_MILLIS);
+
+        for (int i = 0; i < ValkyrieQueenPattern.CRYSTAL_SLOTS; i++) queen.clearCrystal(i);
+        for (Tracked t : crystals.values()) {
+            if (t.flying && t.slot >= 0) queen.setCrystal(t.slot, t.bornAt, t.struck);
+        }
+    }
+
+    private int freeSlot() {
+        for (int i = 0; i < ValkyrieQueenPattern.CRYSTAL_SLOTS; i++) {
+            int slot = i;
+            if (crystals.values().stream().noneMatch(t -> t.slot == slot)) return slot;
+        }
+        return -1;
     }
 
     /**
-     * The lightning bolts near her this tick. A bolt id not seen before has
-     * just landed. Unlike crystals there is no seeding pass: a bolt lasts a
-     * few ticks, so one already there when she is found landed a moment ago.
+     * The lightning bolts near her this tick, after {@link #setCrystals} for
+     * the same tick. A bolt id not seen before has just landed, and is hers if
+     * it landed on one of her crystals. A storm over the dungeon is not, and
+     * must neither draw nor count as the fight being on.
      */
     public void setBolts(List<Bolt> bolts, long nowMillis) {
         if (!tracking) return;
         Set<Integer> seen = new HashSet<>();
         for (Bolt b : bolts) {
-            if (!inRoom(b.x(), b.z())) continue;
             seen.add(b.id());
             if (knownBolts.contains(b.id())) continue;
-            queen.strike(u(b.x()), v(b.z()), nowMillis);
+            Tracked nearest = null;
+            double best = BOLT_MATCH_BLOCKS;
+            for (Tracked t : crystals.values()) {
+                double d = Math.hypot(b.x() - t.x, b.z() - t.z);
+                if (d <= best) {
+                    best = d;
+                    nearest = t;
+                }
+            }
+            if (nearest == null) continue;
             lastEvidenceAtMillis = nowMillis;
+            if (nearest.slot >= 0) queen.strike(nearest.slot, nowMillis);
         }
         knownBolts.clear();
         knownBolts.addAll(seen);
     }
 
-    /** Her health reached zero. The room opens, and the board holds long enough for that to be seen. */
+    /** Her health reached zero. Gold opens out from her, and the board holds long enough for that to be seen. */
     public void setDefeated(long nowMillis) {
         if (defeatedAtMillis != Long.MIN_VALUE) return;
         defeatedAtMillis = nowMillis;
@@ -329,11 +320,10 @@ public final class ValkyrieQueenEffect implements EffectController {
         flip(false, nowMillis + DEFEAT_HOLD_MILLIS);
     }
 
-    /** She is out of range. The room fades; the next Queen seen is found afresh. */
+    /** She is out of range. The board fades; the next Queen seen is found afresh. */
     public void setGone(long nowMillis) {
         flip(false, nowMillis);
         tracking = false;
-        roomKnown = false;
     }
 
     /** Off immediately, for the world going away. */
@@ -342,100 +332,47 @@ public final class ValkyrieQueenEffect implements EffectController {
         changedAtMillis = Long.MIN_VALUE;
         presenceAtChange = 0;
         tracking = false;
-        roomKnown = false;
         defeatedAtMillis = Long.MIN_VALUE;
         queen.reset();
     }
 
     private void track(double x, double y, double z, long nowMillis) {
         double dt = (nowMillis - curAtMillis) / 1000.0;
-        if (dt <= 0) {
-            curX = x;
-            curY = y;
-            curZ = z;
-            return;
-        }
         double across = Math.hypot(x - curX, z - curZ);
-        double measured = across / dt;
-        double departedX = curX;
-        double departedZ = curZ;
-        double climbed = (y - curY) / dt;
-        double stepX = (x - curX) / dt;
-        double stepZ = (z - curZ) / dt;
-        prevX = curX;
-        prevZ = curZ;
-        prevAtMillis = curAtMillis;
+        double climbed = y - curY;
         curX = x;
         curY = y;
         curZ = z;
+        if (dt <= 0) return;
         curAtMillis = nowMillis;
 
-        if (dt > 0.5 || across > JUMP_BLOCKS) {
-            // A gap in the samples, or a move no teleport of hers could make.
-            // Neither is movement, and render should not glide her across the
-            // room to her new spot.
-            snapTo(x, y, z, nowMillis);
-            if (teleporting) {
-                teleporting = false;
-                queen.arrived(nowMillis);
-            }
-            return;
-        }
-
-        if (measured > TELEPORT_SPEED) {
+        // A gap in the samples, or a move no teleport of hers could make, is
+        // not movement at all.
+        boolean gap = dt > 0.5 || across > JUMP_BLOCKS;
+        if (!gap && across / dt > TELEPORT_SPEED) {
             if (!teleporting) {
                 teleporting = true;
                 lastEvidenceAtMillis = nowMillis;
-                queen.vanished(u(departedX), v(departedZ), nowMillis);
+                queen.vanished(nowMillis);
             }
-            snapTo(x, y, z, nowMillis);
+            acrossSpeed = climbSpeed = 0;
             return;
         }
         if (teleporting) {
             teleporting = false;
-            snapTo(x, y, z, nowMillis);
             queen.arrived(nowMillis);
+            // She may have landed on a different level, and height is
+            // measured from the floor she is on now.
+            floorY = y;
+            gap = true;
+        }
+        if (gap) {
+            acrossSpeed = climbSpeed = 0;
             return;
         }
-
         double k = 1 - Math.exp(-dt / VERTICAL_SMOOTHING_SECONDS);
-        acrossSpeed += (measured - acrossSpeed) * k;
-        climbSpeed += (climbed - climbSpeed) * k;
-        velX += (stepX - velX) * k;
-        velZ += (stepZ - velZ) * k;
-    }
-
-    private void snapTo(double x, double y, double z, long nowMillis) {
-        prevX = x;
-        prevZ = z;
-        prevAtMillis = nowMillis;
-        acrossSpeed = climbSpeed = velX = velZ = 0;
-    }
-
-    /** Drags the fallback window along behind her, and behind you once the fight has shut you in. */
-    private void followRoom(double x, double z, boolean fighting) {
-        drag(x, z, FALLBACK_HALF_BLOCKS - 1);
-        if (fighting) drag(playerX, playerZ, FALLBACK_HALF_BLOCKS - 1);
-    }
-
-    private void drag(double x, double z, double reach) {
-        if (x > centreX + reach) centreX = x - reach;
-        else if (x < centreX - reach) centreX = x + reach;
-        if (z > centreZ + reach) centreZ = z - reach;
-        else if (z < centreZ - reach) centreZ = z + reach;
-    }
-
-    private boolean inRoom(double x, double z) {
-        return Math.abs(x - centreX) <= halfX + ROOM_MARGIN_BLOCKS
-                && Math.abs(z - centreZ) <= halfZ + ROOM_MARGIN_BLOCKS;
-    }
-
-    private double u(double x) {
-        return (x - centreX) / halfX;
-    }
-
-    private double v(double z) {
-        return (z - centreZ) / halfZ;
+        acrossSpeed += (across / dt - acrossSpeed) * k;
+        climbSpeed += (climbed / dt - climbSpeed) * k;
     }
 
     private double presence(long nowMillis) {
@@ -487,24 +424,17 @@ public final class ValkyrieQueenEffect implements EffectController {
     public Map<KeyGrid.LedRef, LayerPixel> render(KeyGrid grid, long nowMillis) {
         if (presence(nowMillis) <= 0.004) return Map.of();
 
-        boolean defeated = defeatedAtMillis != Long.MIN_VALUE;
         double lift = Math.max(0, Math.min(1, (curY - floorY) / LIFT_REACH_BLOCKS));
-        boolean airborne = !teleporting && (lift > 0.12 || Math.abs(climbSpeed) > AIRBORNE_CLIMB_SPEED);
+        // Off the ground is not enough: she waits up on her throne, and steps
+        // down off it, so before the fight height means nothing.
+        boolean airborne = awake && !teleporting
+                && (lift > 0.12 || Math.abs(climbSpeed) > AIRBORNE_CLIMB_SPEED);
         boolean lunging = airborne && climbSpeed < -LUNGE_FALL_SPEED && acrossSpeed > LUNGE_ACROSS_SPEED;
         shownIgnition += ((awake ? 1 : 0) - shownIgnition) * SMOOTHING;
-        shownSpread += ((airborne ? 1 : 0) - shownSpread) * SMOOTHING * 2;
+        shownLift += ((airborne ? 1 : 0) - shownLift) * SMOOTHING * 2;
         shownDive += ((lunging ? 1 : 0) - shownDive) * SMOOTHING * 2.5;
 
-        // One sample behind, gliding between the last two, as SliderEffect does.
-        double span = curAtMillis - prevAtMillis;
-        double t = span > 0 ? Math.max(0, Math.min(1, (nowMillis - curAtMillis) / span)) : 1;
-        double x = prevX + (curX - prevX) * t;
-        double z = prevZ + (curZ - prevZ) * t;
-
-        queen.setQueen(u(x), v(z), lift, health, shownIgnition, shownSpread, shownDive,
-                velX / halfX, velZ / halfZ);
-        queen.setBoltReach(BOLT_REACH_BLOCKS / halfX, BOLT_REACH_BLOCKS / halfZ);
-        queen.setMarker(u(playerX), v(playerZ), !defeated, ColorPalette.VALKYRIE_QUEEN_PLAYER);
+        queen.setQueen(shownLift, shownDive, health, shownIgnition);
         queen.setLightningColor(lightningColor);
 
         PatternContext ctx = new PatternContext(grid, null, silverColor, goldColor, 0, PatternParams.EMPTY);
