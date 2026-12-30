@@ -1,6 +1,7 @@
 package com.everythingrgbprofile.effects.support;
 
 import com.everythingrgbprofile.color.RGBColor;
+import com.everythingrgbprofile.config.Feature;
 import com.everythingrgbprofile.config.RGBProfileConfig;
 import com.everythingrgbprofile.debug.Diagnostics;
 import com.everythingrgbprofile.keymap.KeyGrid;
@@ -139,7 +140,11 @@ public final class BiomeColorEffect implements EffectController {
         // change what comes back: an unlisted biome resolves to null either
         // way and takes the derived colour on the next line. That is what the
         // fallbackToDerivedColor TOML comment documents; change one, change both.
-        BiomeProfile profile = ProfileResolver.resolve(profiles, biomeId, fallbackEnabled, null);
+        // The Bumblezone's biomes come with its switch. Off, they are any other
+        // biome nobody wrote an entry for.
+        boolean switchedOff = Feature.dimensionPath(biomeId) == Feature.BUMBLEZONE && !Feature.BUMBLEZONE.isOn();
+        BiomeProfile profile = switchedOff ? null
+                : ProfileResolver.resolve(profiles, biomeId, fallbackEnabled, null);
         RGBColor resolvedColor = profile != null ? profile.resolvedColor(derivedFallbackColor) : derivedFallbackColor;
         RGBColor resolvedAccent = profile != null ? profile.resolvedAccentColor() : null;
 

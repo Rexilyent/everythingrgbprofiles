@@ -14,13 +14,12 @@ import com.everythingrgbprofile.priority.EffectTier;
 import java.util.Map;
 
 /**
- * The Elder Guardian: an eye in the dark, and the three seconds before it
- * fires.
+ * The Elder Guardian: a big spiked fish with one eye, and the three seconds
+ * before it fires.
  *
  * <p>Same approach as the dragon and the Naga — draw the boss, do not tint the
- * board — and this is comfortably the best-suited of the three, for the simple
- * reason that an Elder Guardian already <i>is</i> a single enormous eye. See
- * {@link GuardianEyePattern} for the drawing.
+ * board. See {@link GuardianEyePattern} for the drawing, and for why it is the
+ * whole mob rather than just its eye.
  *
  * <h2>The laser is the entire point</h2>
  * An Elder Guardian's beam takes 60 ticks to charge (an ordinary Guardian's
@@ -229,7 +228,7 @@ public final class ElderGuardianEffect implements EffectController {
 
         // A beam charging at somebody else is worth seeing — it tells you
         // where the thing is looking — but it is not worth the full glare,
-        // and it must not constrict the pupil as if you were the target.
+        // and it must not light the eye as if you were the target.
         double aimed = aimedAtYou ? 1.0 : 0.35;
         double shownCharge = charge * aimed;
 
@@ -246,14 +245,18 @@ public final class ElderGuardianEffect implements EffectController {
         // The eye runs from its own amber through the beam colour and into
         // white as the charge tops out, which is what the real beam does. The
         // pattern only carries two colours, so this is where the third one
-        // gets in.
-        RGBColor lit = eyeColor.lerp(beamColor, Math.min(1.0, shownCharge * 1.3));
-        if (shownCharge > 0.75) {
-            lit = lit.lerp(RGBColor.WHITE, (shownCharge - 0.75) / 0.25 * 0.6);
+        // gets in. The flash holds the colour up as well: the charge can drop
+        // to zero the instant the beam lands, and without this the shot itself
+        // would come out amber.
+        double beamFlash = decay(beamFiredAtMillis, nowMillis, BEAM_FLASH_MILLIS);
+        double heat = Math.max(shownCharge, beamFlash);
+        RGBColor lit = eyeColor.lerp(beamColor, Math.min(1.0, heat * 1.3));
+        if (heat > 0.75) {
+            lit = lit.lerp(RGBColor.WHITE, (heat - 0.75) / 0.25 * 0.6);
         }
 
         eye.setBody(shownSpikes, 0.95 + 0.25 * shownCharge);
-        eye.setBeam(shownCharge, decay(beamFiredAtMillis, nowMillis, BEAM_FLASH_MILLIS));
+        eye.setBeam(shownCharge, beamFlash);
         eye.setCurse(curse);
 
         PatternContext ctx = new PatternContext(grid, null, water, lit, 0, PatternParams.EMPTY);
