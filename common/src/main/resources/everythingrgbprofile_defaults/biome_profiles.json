@@ -65,7 +65,7 @@
   "minecraft:deep_dark": { "color": "#105B72", "accentColor": "#63E8DB", "pattern": "shimmer-twinkle", "preset": "sculk" },
 
   "minecraft:nether_wastes": { "color": "#8A1C10", "accentColor": "#FF8A10", "pattern": "nether-wastes" },
-  "minecraft:crimson_forest": { "color": "#100104", "accentColor": "#FF8717", "pattern": "nether-fungus", "preset": "crimson-forest" },
+  "minecraft:crimson_forest": { "color": "#D60E37", "accentColor": "#FF8717", "pattern": "nether-fungus", "preset": "crimson-forest" },
   "minecraft:warped_forest": { "color": "#010B0A", "accentColor": "#FF9430", "pattern": "nether-fungus", "preset": "warped-forest" },
   "minecraft:soul_sand_valley": { "color": "#020606", "accentColor": "#00EDFF", "pattern": "soul-haze" },
   "minecraft:basalt_deltas": { "color": "#5A5078", "accentColor": "#FF5A10", "pattern": "basalt-deltas" },
@@ -86,6 +86,17 @@
 
   "regions_unexplored:magnolia_woodland": { "color": "#FF7A7A", "accentColor": "#FFD9C0", "pattern": "drift-particle", "preset": "petal-drift" },
   "regions_unexplored:*": { "color": "#5FA86E", "pattern": "shimmer" },
+
+  "the_bumblezone:hive_wall": { "color": "#D85A00", "accentColor": "#FFB010", "pattern": "hive", "preset": "hive-wall" },
+  "the_bumblezone:hive_pillar": { "color": "#C24E00", "accentColor": "#FFB818", "pattern": "hive", "preset": "hive-pillar" },
+  "the_bumblezone:pollinated_fields": { "color": "#FFA800", "accentColor": "#FFE040", "pattern": "hive", "preset": "pollinated-fields" },
+  "the_bumblezone:pollinated_pillar": { "color": "#E88A00", "accentColor": "#FFD428", "pattern": "hive", "preset": "pollinated-pillar" },
+  "the_bumblezone:sugar_water_floor": { "color": "#58C4FF", "accentColor": "#E87800", "pattern": "hive", "preset": "sugar-water-floor" },
+  "the_bumblezone:floral_meadow": { "color": "#1FD840", "accentColor": "#FFB400", "pattern": "hive", "preset": "floral-meadow" },
+  "the_bumblezone:crystal_canyon": { "color": "#FF7A00", "accentColor": "#FFD870", "pattern": "hive", "preset": "crystal-canyon" },
+  "the_bumblezone:howling_constructs": { "color": "#A85410", "accentColor": "#9CC8FF", "pattern": "hive", "preset": "howling-constructs" },
+  "the_bumblezone:bumbling_beepartments": { "color": "#8A3C06", "accentColor": "#FFB040", "pattern": "hive", "preset": "bumbling-beepartments" },
+  "the_bumblezone:*": { "color": "#D85A00", "accentColor": "#FFB010", "pattern": "hive", "preset": "hive-wall" },
 
   "vampirism:vampire_forest": { "color": "#6B1018", "accentColor": "#E8182C", "pattern": "blood-bats" }
 }

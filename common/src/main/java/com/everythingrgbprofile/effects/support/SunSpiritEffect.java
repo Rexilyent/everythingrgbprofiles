@@ -17,27 +17,27 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The Aether's Sun Spirit: its boss room on the keys, with the sun, the fire
- * and the crystals in it.
+ * The Aether's Sun Spirit: a sun over the bottom edge of the board, and the ice
+ * that puts it out.
  *
- * <p>Same approach as {@link SliderEffect}, and read the same way: position
- * and health are vanilla and synced, whether it is awake comes from vanilla's
+ * <p>Unlike {@link SliderEffect} this is not a map of its room. Position is
+ * still read, but only for how fast it is moving, which is what gives a freeze
+ * away. Health is vanilla and synced, whether it is awake comes from vanilla's
  * boss overlay, and nothing from the Aether is imported. See
- * {@link SunSpiritPattern} for the drawing.
+ * {@link SunSpiritPattern} for the drawing, and for why the map went.
  *
  * <h2>The fight, as the client sees it</h2>
  * The Sun Spirit cannot be hurt by anything but cold while it burns. Every
  * fifth crystal it throws is ice; knock one back into it and it freezes for
  * 175 ticks, slows to under a third of its speed, and for that window your
- * weapons work. So the two things this layer exists to show are where the
- * ice crystals are and how long a freeze has left.
+ * weapons work. So the two things this layer exists to show are when an ice
+ * crystal is close enough to hit and how long a freeze has left.
  *
  * <ul>
- *   <li><b>Crystals</b> are ordinary entities the client tracks, so they are
- *       drawn where they are. A crystal id not seen before is a crystal just
- *       thrown, which is what lights the sun as it fires.</li>
- *   <li><b>Fire on the floor</b> is ordinary fire blocks, found by the event
- *       layer and handed over as positions.</li>
+ *   <li><b>Crystals</b> are ordinary entities. An id not seen before is a
+ *       crystal just thrown. Ice ones are followed for how far they are from
+ *       you, and one suddenly going much faster than it flies on its own has
+ *       been hit.</li>
  *   <li><b>Frozen</b> is a synced flag private to an Aether class, and this
  *       mod does not import other mods' classes (see
  *       {@code ModCompatRegistry}). The flag has a tell that needs no import,
@@ -50,12 +50,6 @@ import java.util.Set;
  *       holding when that runs out has been renewed by another ice crystal,
  *       and the count starts again.</li>
  * </ul>
- *
- * <h2>Finding the room</h2>
- * The spirit sits in the exact centre of its room before the fight and flies
- * no more than 9 blocks from that point, so the room is found exactly as the
- * Slider's is: the first sighting is taken as the centre, and a window is
- * dragged along behind the spirit if it ever leaves it.
  */
 public final class SunSpiritEffect implements EffectController {
 
@@ -63,10 +57,11 @@ public final class SunSpiritEffect implements EffectController {
     public record Crystal(int id, double x, double z, boolean ice) {
     }
 
-    /** {@code SunSpirit.FlyAroundGoal}'s bound: it turns back at 9 blocks from its origin. */
-    private static final double FLIGHT_REACH_BLOCKS = 9.0;
-    /** Anything further than this from the room's centre is not in the room. */
-    private static final double ROOM_EDGE_BLOCKS = SunSpiritPattern.ROOM_HALF_BLOCKS + 0.5;
+    /** Blocks from you at which an ice crystal starts to brighten, and at which it can be hit. */
+    private static final double ICE_NOTICE_BLOCKS = 8.0;
+    private static final double ICE_REACH_BLOCKS = 3.5;
+    /** Blocks per second above which an ice crystal has been hit. It flies at four on its own. */
+    private static final double ICE_KNOCKED_SPEED = 12.0;
     /** How long an ice crystal freezes it: {@code SUN_SPIRIT_FROZEN_DURATION}, 175 ticks. */
     private static final long FREEZE_MILLIS = 175 * 50L;
 
@@ -113,9 +108,6 @@ public final class SunSpiritEffect implements EffectController {
     // Everything below is only ever touched on the SDK worker thread, as in
     // SliderEffect.
     private boolean tracking = false;
-    private double anchorX, anchorZ;
-    private double prevX, prevZ;
-    private long prevAtMillis;
     private double curX, curZ;
     private long curAtMillis;
     private double playerX, playerZ;
@@ -139,12 +131,23 @@ public final class SunSpiritEffect implements EffectController {
 
     private final Set<Integer> knownCrystals = new HashSet<>();
     private boolean crystalsSeeded = false;
-    /** Last position and time per crystal id, for the speed of one knocked back. */
-    private final Map<Integer, double[]> crystalLast = new HashMap<>();
+
+    /** One ice crystal in the air. */
+    private static final class Ice {
+        final int slot;
+        double x, z;
+        long seenAt;
+        boolean knocked;
+
+        Ice(int slot) {
+            this.slot = slot;
+        }
+    }
+
+    private final Map<Integer, Ice> ice = new HashMap<>();
 
     public SunSpiritEffect(int priority) {
         this.priority = priority;
-        sun.setMarker(0, 0, false, ColorPalette.SUN_SPIRIT_PLAYER);
         sun.setDuskColor(ColorPalette.SUN_SPIRIT_DUSK);
     }
 
@@ -162,6 +165,7 @@ public final class SunSpiritEffect implements EffectController {
     /**
      * One sighting of a living Sun Spirit.
      *
+     * @param playerX   you, for how close the ice crystals are
      * @param bossMusic whether a boss bar that plays music is on screen
      */
     public void setSpirit(double x, double z, double playerX, double playerZ,
@@ -169,11 +173,9 @@ public final class SunSpiritEffect implements EffectController {
         double newHealth = Math.max(0, Math.min(1, healthFraction));
         if (!tracking) {
             tracking = true;
-            anchorX = x;
-            anchorZ = z;
-            prevX = curX = x;
-            prevZ = curZ = z;
-            prevAtMillis = curAtMillis = nowMillis;
+            curX = x;
+            curZ = z;
+            curAtMillis = nowMillis;
             speed = 0;
             lastMovedAtMillis = Long.MIN_VALUE;
             lastHitAtMillis = Long.MIN_VALUE;
@@ -186,7 +188,7 @@ public final class SunSpiritEffect implements EffectController {
             shownIgnition = awake ? 1 : 0;
             shownFrost = 0;
             knownCrystals.clear();
-            crystalLast.clear();
+            ice.clear();
             crystalsSeeded = false;
             sun.reset();
         } else {
@@ -197,10 +199,6 @@ public final class SunSpiritEffect implements EffectController {
             deadAtMillis = Long.MIN_VALUE;
             sun.restore();
         }
-        if (x > anchorX + FLIGHT_REACH_BLOCKS) anchorX = x - FLIGHT_REACH_BLOCKS;
-        else if (x < anchorX - FLIGHT_REACH_BLOCKS) anchorX = x + FLIGHT_REACH_BLOCKS;
-        if (z > anchorZ + FLIGHT_REACH_BLOCKS) anchorZ = z - FLIGHT_REACH_BLOCKS;
-        else if (z < anchorZ - FLIGHT_REACH_BLOCKS) anchorZ = z + FLIGHT_REACH_BLOCKS;
         this.playerX = playerX;
         this.playerZ = playerZ;
 
@@ -223,69 +221,63 @@ public final class SunSpiritEffect implements EffectController {
         flip(true, nowMillis);
     }
 
-    /** The crystals near the room this tick. Ones outside the room are ignored. */
+    /**
+     * The crystals near it this tick. Each ice crystal keeps the corner of the
+     * board it was given for as long as it flies.
+     */
     public void setCrystals(List<Crystal> crystals, long nowMillis) {
         if (!tracking) return;
-        int n = 0;
-        double[] u = new double[crystals.size()];
-        double[] v = new double[crystals.size()];
-        boolean[] ice = new boolean[crystals.size()];
-        double[] vu = new double[crystals.size()];
-        double[] vv = new double[crystals.size()];
         Set<Integer> seen = new HashSet<>();
+        for (Crystal c : crystals) seen.add(c.id());
+        // Landed ones go first, so their corners are free for new ones.
+        ice.keySet().retainAll(seen);
+
         for (Crystal c : crystals) {
-            double dx = c.x() - anchorX;
-            double dz = c.z() - anchorZ;
-            if (Math.abs(dx) > ROOM_EDGE_BLOCKS || Math.abs(dz) > ROOM_EDGE_BLOCKS) continue;
-            seen.add(c.id());
-            // A crystal id not seen before was just thrown. The first batch
-            // after the spirit is found only seeds the set, or walking into a
-            // fight in progress would fire every crystal already in the air.
-            if (crystalsSeeded && awake && !knownCrystals.contains(c.id())) {
-                if (c.ice()) sun.firedIce(nowMillis);
-                else sun.fired(nowMillis);
+            // The first batch after the spirit is found only seeds the set, or
+            // walking into a fight in progress would fire every crystal
+            // already in the air.
+            boolean thrown = crystalsSeeded && awake && !knownCrystals.contains(c.id());
+            if (!c.ice()) {
+                if (thrown) sun.fired(nowMillis);
+                continue;
             }
-            double[] last = crystalLast.get(c.id());
-            double velU = 0;
-            double velV = 0;
-            if (last != null && nowMillis > last[2]) {
-                double dt = (nowMillis - last[2]) / 1000.0;
-                if (dt < 0.5) {
-                    velU = (c.x() - last[0]) / dt / SunSpiritPattern.ROOM_HALF_BLOCKS;
-                    velV = (c.z() - last[1]) / dt / SunSpiritPattern.ROOM_HALF_BLOCKS;
+            Ice i = ice.get(c.id());
+            if (i == null) {
+                i = new Ice(freeSlot());
+                ice.put(c.id(), i);
+                if (thrown && i.slot >= 0) sun.firedIce(i.slot, nowMillis);
+            } else if (!i.knocked && nowMillis > i.seenAt) {
+                double dt = (nowMillis - i.seenAt) / 1000.0;
+                if (dt < 0.5 && Math.hypot(c.x() - i.x, c.z() - i.z) / dt > ICE_KNOCKED_SPEED) {
+                    i.knocked = true;
+                    if (i.slot >= 0) sun.knocked(i.slot, nowMillis);
                 }
             }
-            crystalLast.put(c.id(), new double[]{c.x(), c.z(), nowMillis});
-            u[n] = dx / SunSpiritPattern.ROOM_HALF_BLOCKS;
-            v[n] = dz / SunSpiritPattern.ROOM_HALF_BLOCKS;
-            ice[n] = c.ice();
-            vu[n] = velU;
-            vv[n] = velV;
-            n++;
+            i.x = c.x();
+            i.z = c.z();
+            i.seenAt = nowMillis;
         }
-        crystalLast.keySet().retainAll(seen);
         knownCrystals.clear();
         knownCrystals.addAll(seen);
         crystalsSeeded = true;
-        sun.setCrystals(java.util.Arrays.copyOf(u, n), java.util.Arrays.copyOf(v, n),
-                java.util.Arrays.copyOf(ice, n), java.util.Arrays.copyOf(vu, n), java.util.Arrays.copyOf(vv, n));
+
+        for (int slot = 0; slot < SunSpiritPattern.ICE_SLOTS; slot++) sun.clearIce(slot);
+        for (Ice i : ice.values()) {
+            // One that has been hit is on its way, and there is nothing left
+            // to do about it.
+            if (i.slot < 0 || i.knocked) continue;
+            double away = Math.hypot(i.x - playerX, i.z - playerZ);
+            sun.setIce(i.slot, away <= ICE_REACH_BLOCKS ? 1
+                    : 0.5 * (ICE_NOTICE_BLOCKS - away) / (ICE_NOTICE_BLOCKS - ICE_REACH_BLOCKS));
+        }
     }
 
-    /** Fire blocks near the room, as the world coordinates of their centres. Ones outside the room are ignored. */
-    public void setFires(double[] x, double[] z) {
-        if (!tracking || x == null || z == null || x.length != z.length) return;
-        double[] u = new double[x.length];
-        double[] v = new double[x.length];
-        int n = 0;
-        for (int i = 0; i < x.length; i++) {
-            double dx = x[i] - anchorX;
-            double dz = z[i] - anchorZ;
-            if (Math.abs(dx) > ROOM_EDGE_BLOCKS || Math.abs(dz) > ROOM_EDGE_BLOCKS) continue;
-            u[n] = dx / SunSpiritPattern.ROOM_HALF_BLOCKS;
-            v[n] = dz / SunSpiritPattern.ROOM_HALF_BLOCKS;
-            n++;
+    private int freeSlot() {
+        for (int k = 0; k < SunSpiritPattern.ICE_SLOTS; k++) {
+            int slot = k;
+            if (ice.values().stream().noneMatch(i -> i.slot == slot)) return slot;
         }
-        sun.setFires(java.util.Arrays.copyOf(u, n), java.util.Arrays.copyOf(v, n));
+        return -1;
     }
 
     /** Its health reached zero. The sun sets, and the board holds long enough for that to be seen. */
@@ -321,17 +313,11 @@ public final class SunSpiritEffect implements EffectController {
             return;
         }
         double measured = Math.hypot(x - curX, z - curZ) / dt;
-        prevX = curX;
-        prevZ = curZ;
-        prevAtMillis = curAtMillis;
         curX = x;
         curZ = z;
         curAtMillis = nowMillis;
 
         if (dt > 0.5 || measured > TELEPORT_SPEED) {
-            prevX = x;
-            prevZ = z;
-            prevAtMillis = nowMillis;
             speed = 0;
             return;
         }
@@ -352,7 +338,7 @@ public final class SunSpiritEffect implements EffectController {
                     frozen = true;
                     fastSinceMillis = Long.MIN_VALUE;
                     // Counted from when it slowed, not from when the slowing
-                    // was confirmed, so the ring runs out when the real freeze does.
+                    // was confirmed, so the ice runs out when the real freeze does.
                     freezeEndsAtMillis = slowSinceMillis + FREEZE_MILLIS;
                     sun.froze(nowMillis);
                 }
@@ -448,20 +434,10 @@ public final class SunSpiritEffect implements EffectController {
         shownIgnition += ((awake ? 1 : 0) - shownIgnition) * SMOOTHING;
         shownFrost += ((frozen && !dead ? 1 : 0) - shownFrost) * SMOOTHING * 1.5;
 
-        // One sample behind, gliding between the last two, as SliderEffect does.
-        double span = curAtMillis - prevAtMillis;
-        double t = span > 0 ? Math.max(0, Math.min(1, (nowMillis - curAtMillis) / span)) : 1;
-        double x = prevX + (curX - prevX) * t;
-        double z = prevZ + (curZ - prevZ) * t;
-
         double remaining = frozen
                 ? Math.max(0, Math.min(1, (freezeEndsAtMillis - nowMillis) / (double) FREEZE_MILLIS))
                 : 0;
-        sun.setSun((x - anchorX) / SunSpiritPattern.ROOM_HALF_BLOCKS,
-                (z - anchorZ) / SunSpiritPattern.ROOM_HALF_BLOCKS,
-                health, shownIgnition, shownFrost, remaining);
-        sun.setMarker((playerX - anchorX) / SunSpiritPattern.ROOM_HALF_BLOCKS,
-                (playerZ - anchorZ) / SunSpiritPattern.ROOM_HALF_BLOCKS, !dead, ColorPalette.SUN_SPIRIT_PLAYER);
+        sun.setSun(health, shownIgnition, shownFrost, remaining);
         sun.setIceColor(iceColor);
 
         PatternContext ctx = new PatternContext(grid, null, sunColor, flameColor, 0, PatternParams.EMPTY);
