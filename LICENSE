@@ -122,6 +122,9 @@ covered by their owners' own terms.
 - iCUESDK.x64_2019.dll (the Corsair iCUE SDK runtime), copyright Corsair and
   its licensors, included unmodified so the Mod can talk to Corsair hardware.
 
+- wooting-rgb-sdk64.dll (the Wooting SDK runtime), copyright Wooting and
+  its licensors, included unmodified so the Mod can talk to Wooting hardware. (wooting-rgb-sdk-LICENSE.txt included)
+
 8. Trademarks and affiliation
 
 Minecraft is a trademark of Mojang Synergies AB. Corsair, iCUE, Razer, Razer
